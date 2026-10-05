@@ -11,3 +11,120 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  CLIENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum BookingStatus {
+  BOOKED
+  ATTENDED
+  NO_SHOW
+  CANCELLED_IN_TIME
+  CANCELLED_LATE
+}
+
+enum PackageType {
+  CLASS_PACK
+  UNLIMITED_SUBSCRIPTION
+}
+
+model User {
+  id              String       @id @default(uuid())
+  name            String
+  email           String       @unique
+  hashedPassword  String
+  role            Role         @default(CLIENT)
+  createdAt       DateTime     @default(now())
+
+  // Relations
+  classesTeaching Class[]      @relation("InstructorClasses")
+  purchases       Purchase[]
+  credits         Credit[]
+  subscriptions   Subscription[]
+  bookings        Booking[]
+}
+
+model Class {
+  id           String    @id @default(uuid())
+  title        String
+  description  String
+  startTime    DateTime
+  durationMins Int
+  capacity     Int
+  createdAt    DateTime  @default(now())
+
+  // Relations
+  instructorId String
+  instructor   User      @relation("InstructorClasses", fields: [instructorId], references: [id])
+  bookings     Booking[]
+}
+
+model Package {
+  id           String       @id @default(uuid())
+  name         String       // "5-Class Pack", "Monthly Unlimited"
+  type         PackageType
+  price        Decimal
+  classCount   Int?         // only meaningful for CLASS_PACK, null for UNLIMITED_SUBSCRIPTION
+  active       Boolean      @default(true) // whether this package is still sold
+
+  // Relations
+  purchases    Purchase[]
+}
+
+model Purchase {
+  id             String    @id @default(uuid())
+  createdAt      DateTime  @default(now())
+  amountPaid     Decimal
+  stripeSessionId String   @unique
+
+  // Relations
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  packageId    String
+  package      Package   @relation(fields: [packageId], references: [id])
+  credits      Credit[]        // populated only if this Purchase was a CLASS_PACK
+  subscription Subscription?   // populated only if this Purchase was an UNLIMITED_SUBSCRIPTION
+}
+
+model Credit {
+  id         String    @id @default(uuid())
+  expiresAt  DateTime
+  usedAt     DateTime?
+
+  // Relations
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  purchaseId String
+  purchase   Purchase  @relation(fields: [purchaseId], references: [id])
+  bookingId  String?   @unique
+  booking    Booking?  @relation(fields: [bookingId], references: [id])
+}
+
+model Subscription {
+  id                String    @id @default(uuid())
+  currentPeriodEnd  DateTime
+  cancelledAt       DateTime?
+  stripeSubscriptionId String @unique
+
+  // Relations
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  purchaseId String    @unique
+  purchase   Purchase  @relation(fields: [purchaseId], references: [id])
+}
+
+model Booking {
+  id        String        @id @default(uuid())
+  status    BookingStatus @default(BOOKED)
+  createdAt DateTime      @default(now())
+
+  // Relations
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  classId   String
+  class     Class         @relation(fields: [classId], references: [id])
+  credit    Credit?       // present only if this booking was paid for with a Credit (not an unlimited subscription)
+}
