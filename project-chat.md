@@ -6348,6 +6348,2135 @@ Before writing the seed, answer this one: **what should the seed do if you run i
 
 
 
+I don't know
+
+➜ bloom-wellness git:(main) npm install bcryptjs
+
+added 1 package, and audited 475 packages in 14s
+
+161 packages are looking for funding  
+run `npm fund` for details
+
+12 vulnerabilities (3 moderate, 9 high)
+
+To address all issues (including breaking changes), run:  
+npm audit fix --force
+
+Run `npm audit` for details.  
+➜ bloom-wellness git:(main) ✗ npm install --save-dev tsx @types/bcryptjs
+
+added 4 packages, and audited 479 packages in 4s
+
+161 packages are looking for funding  
+run `npm fund` for details
+
+12 vulnerabilities (3 moderate, 9 high)
+
+To address all issues (including breaking changes), run:  
+npm audit fix --force
+
+Run `npm audit` for details.  
+➜ bloom-wellness git:(main) ✗
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Installs worked. Don't worry about the "vulnerabilities" message for now. Most of those come from dev tooling, and running `npm audit fix --force` can upgrade packages to breaking versions (it could even push you toward Prisma 8). Leave it alone.
+
+Quick note: `@types/bcryptjs` may be unnecessary, since bcryptjs v3 ships its own types. It's harmless, so leave it.
+
+## Your "I don't know": let's reason it out
+
+You don't need to remember anything here. Look at one column in your schema:
+
+```prisma
+model User {
+  email  String @unique
+```
+
+Now picture running the seed twice. The first run inserts `sarah@bloom.com`. The second run tries to insert `sarah@bloom.com` again. What does `@unique` say about two rows with the same email? The database rejects the second insert with an error (Prisma code `P2002`, unique constraint failed), and the seed crashes halfway.
+
+So the answer is: **the `email @unique` column** is what breaks a second run.
+
+## Two ways to make a seed safe to run twice
+
+1. **Wipe first.** Delete everything (in reverse order of the dependency chain, children before parents), then insert fresh. Simple, but it destroys any test data you created by hand.
+2. **`upsert`.** Prisma's "update if it exists, otherwise create." You look the row up by a unique field (like `email`), and Prisma decides which to do.
+
+For users, `upsert` by `email` fits naturally, because `email` is unique. For classes and packages there's no unique field besides `id`, so they need a different approach, and that's a good design question for you.
+
+## Your task
+
+1. Add the seed command to `prisma.config.ts`, inside `migrations`:
+
+```typescript
+migrations: {
+  path: "prisma/migrations",
+  seed: "tsx prisma/seed.ts",
+},
+```
+
+2. Answer this: **`Package` has no unique column besides `id`. If you seed packages with plain `create`, what happens when you run the seed twice?** Is that an error, or something quieter? Which of the two is worse for the project, and what small change to the schema could make it safe?
+
+Take a guess even if you're unsure. Reasoning from the schema is the skill here.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+1. done
+2. I don't know
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+Good, step 1 is done. Let's reason out the "I don't know" from the schema.
+
+## What happens if you run `create` twice on Package
+
+Look at the model:
+
+```prisma
+model Package {
+  id     String @id @default(uuid())
+  name   String
+  ...
+}
+```
+
+The only unique column is `id`, and `@default(uuid())` generates a **brand-new random id every time**. So the second run doesn't collide with anything. There's no error. The database simply accepts it.
+
+You end up with **two "5-Class Pack" rows** and **two "Monthly Unlimited" rows**.
+
+## Which is worse: an error or a quiet duplicate?
+
+The quiet duplicate is worse.
+
+- An **error** is loud. The seed crashes, you see it immediately, and you fix it.
+- A **duplicate** is silent. Nothing fails, and the problem shows up later: the `/packages` page lists four packages instead of two, and a client sees "5-Class Pack" twice. You might not connect it to running the seed twice, so it's hard to debug.
+
+Loud failures are easier to deal with than quiet wrong data.
+
+## The fix: give Package a natural unique key
+
+`upsert` needs a unique field to look the row up by. `name` is the obvious candidate, since there should only ever be one package called "5-Class Pack". Adding `@unique` to it makes the database reject duplicates:
+
+```prisma
+name String @unique
+```
+
+Then the seed can write `upsert({ where: { name: "5-Class Pack" }, ... })`, and running it twice is safe.
+
+This needs a new migration, which is the normal way to evolve a schema:
+
+```bash
+npx prisma migrate dev --name make_package_name_unique
+npx prisma generate
+```
+
+## One thing to think about
+
+Making `name` unique is a business decision as well as a technical one. If Sarah someday wants two packages with the same name (say, a 2025 and a 2026 "Summer Pass"), `@unique` would block that. For this project it's reasonable, since package names identify what's for sale.
+
+## Your task
+
+1. Add `@unique` to `Package.name` and run the migration.
+2. Answer: **`Class` also has no unique column besides `id`, and a class is "Vinyasa Yoga, Tuesday 6pm." What would make a class naturally unique, and do you want the seed to be safe to re-run for classes using `upsert`, or would you use the wipe-first approach for them?** Take a guess and give a reason, even a rough one.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+"One thing to think about
+Making name unique is a business decision as well as a technical one. If Sarah someday wants two packages with the same name (say, a 2025 and a 2026 "Summer Pass"), @unique would block that. For this project it's reasonable, since package names identify what's for sale."
+
+explain this simpler
+
+and should we do the migration after editing all models ? what is better ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## The excerpt, simpler
+
+`@unique` on `name` means **no two packages can ever have the same name**. The database refuses the second one.
+
+That's fine now, because you only sell two packages with different names. But imagine Sarah later wants a "Summer Pass" for 2025 and another "Summer Pass" for 2026. The database would block the second one. If that day comes, you remove `@unique` with a new migration.
+
+So it's a small trade-off: `@unique` protects you from accidental duplicates now, and it's easy to change later.
+
+## Migrate after each change, or after all of them?
+
+The best rule is **one migration per goal**. A migration is a named step in your database's history, so each one should answer "what changed, and why?"
+
+- **Too small:** a migration for every single line you edit. You end up with dozens of tiny steps that are hard to read.
+- **Too big:** waiting until every model is "finished". You never really finish, and one huge migration is hard to understand and hard to undo if something goes wrong.
+- **Just right:** group the edits that serve the same goal, then migrate once. For example, `make_seed_rerunnable`, with a clear name for the whole step.
+
+Migrations are also cheap right now, because your database has no real data. Later, with real clients and purchases, each migration needs more care, so it's a good habit to start now.
+
+## What this means for you
+
+Your goal right now is **making the seed safe to run twice**. `Package.name @unique` is one part of that, and `Class` is the other part, which we haven't decided yet. So don't migrate yet. Decide the `Class` question first, then do **one** migration for both.
+
+## Your task
+
+A class is like "Vinyasa Yoga, Tuesday 6pm". What combination of columns would make one class unique? Think about which columns together identify a specific session. Then tell me whether you'd make the seed safe to re-run for classes with `upsert`, or by wiping first. Give a rough reason, even if you're unsure.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+title and startTime ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Close, and the instinct is right: a class is identified by _what_ it is and _when_ it happens. But there's one gap worth testing.
+
+## Is `title + startTime` enough?
+
+Picture Sarah's Tuesday 6pm slot. Her studio has two rooms: a yoga room (15 mats) and a smaller pilates room (10). Could she run "Vinyasa Yoga" at 6pm **and** "Pilates" at 6pm? Yes, and those differ by `title`, so `title + startTime` handles that.
+
+Now picture two instructors teaching the _same_ title at the _same_ time (say two "Beginner Yoga" sessions at 6pm, one in each room, or a busy day with a split group). `title + startTime` would call them duplicates and block the second one.
+
+Right now the schema has no `room` column, so you can't distinguish them anyway. That's a real design question, but a bigger one than the seed needs. For this project, `title + startTime` is a reasonable unique key. If Sarah later needs parallel sessions, you add a `room` column and extend the key.
+
+## How you'd write it
+
+Composite uniqueness uses `@@unique` at the bottom of the model:
+
+```prisma
+model Class {
+  // ...fields...
+  @@unique([title, startTime])
+}
+```
+
+Prisma then lets you write `upsert({ where: { title_startTime: { title, startTime } } })`. The name `title_startTime` is generated by joining the field names.
+
+## But should the _database_ enforce this?
+
+This is the part to weigh. For packages, `@unique` on `name` is a real business rule: names identify what's for sale. For classes, "no two classes with the same title at the same time" is _also_ a business rule, so it's reasonable. But you're adding it partly to make the **seed** convenient, and a seed is a development tool. When a schema rule exists only to serve a dev script, ask whether a simpler seed approach would do instead.
+
+The alternative is **wipe-first for classes**: delete all `Class` rows (they have bookings pointing at them in real use, but in dev seeding there are none yet), then insert fresh. No schema change needed.
+
+## My suggestion
+
+- **Packages:** `@unique` on `name` + `upsert` (it's a real business rule).
+- **Classes:** `@@unique([title, startTime])` + `upsert`. It also protects Sarah from accidentally creating the same class twice in the admin dashboard, which is a real benefit beyond the seed.
+
+Both go in **one migration** named something like `make_seed_rerunnable`.
+
+## Your task
+
+1. Add `@unique` to `Package.name` and `@@unique([title, startTime])` to `Class`.
+2. Run:
+
+```bash
+npx prisma migrate dev --name add_unique_keys_for_seeding
+npx prisma generate
+```
+
+3. Share the output. Then answer: **why do the seed's class start times need to be computed from "now" (e.g. next Tuesday at 6pm) instead of hardcoded dates like `2026-10-06`?** Think about what happens when you run the seed a month from now.
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+
+
+➜ bloom-wellness git:(main) ✗ npx prisma migrate dev --name add_unique_keys_for_seeding
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.  
+Datasource "db": PostgreSQL database "neondb", schema "public" at "ep-damp-resonance-b4frd7jq.c-6.us-east-2.aws.neon.tech"
+
+Error: P1001
+
+Can't reach database server at `ep-damp-resonance-b4frd7jq.c-6.us-east-2.aws.neon.tech:5432`
+
+Please make sure your database server is running at `ep-damp-resonance-b4frd7jq.c-6.us-east-2.aws.neon.tech:5432`.
+
+➜ bloom-wellness git:(main) ✗ npx prisma migrate dev --name add_unique_keys_for_seeding
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.  
+Datasource "db": PostgreSQL database "neondb", schema "public" at "ep-damp-resonance-b4frd7jq.c-6.us-east-2.aws.neon.tech"
+
+⚠️ Warnings for the current datasource:
+
+• A unique constraint covering the columns `[title,startTime]` on the table `Class` will be added. If there are existing duplicate values, this will fail.  
+• A unique constraint covering the columns `[name]` on the table `Package` will be added. If there are existing duplicate values, this will fail.
+
+? Are you sure you want to create and apply this migration? › (y/N)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Two things in this output, and both are explainable.
+
+## 1. The first attempt: P1001 (can't reach the database)
+
+P1001 means Prisma couldn't open a network connection to Neon at all. It's not a schema or credentials problem, because nothing was wrong with your files, and the second attempt worked with the same config. The usual causes:
+
+- **Neon's compute was asleep.** On the free tier, Neon suspends an idle database and the first connection can time out while it wakes up. This is the most likely cause, since you hadn't touched the database for a while.
+- A brief network hiccup on your side.
+
+If it ever happens again, just retry once. If it keeps failing, check the Neon dashboard to see whether the project is active and your internet is up.
+
+## 2. The warning prompt: answer `y`
+
+Prisma is saying it will add two unique constraints, and the migration would fail if the tables already contained duplicates. Your tables are **empty**, because you've only run `init` and never seeded anything, so there can't be duplicates. It's safe.
+
+Type `y` and press Enter.
+
+(This warning is a good example of why seeding without a unique key is risky. If you had already run a seed twice, this migration would have failed on the duplicate package names.)
+
+## After it applies
+
+```bash
+npx prisma generate
+```
+
+Remember that Prisma 7 doesn't regenerate the client after a migration, and the client needs to learn about the new `title_startTime` unique key.
+
+Then check:
+
+1. A new folder `prisma/migrations/<timestamp>_add_unique_keys_for_seeding/` exists.
+2. Open its `migration.sql`. You should see two `CREATE UNIQUE INDEX` statements, one for `Package(name)` and one for `Class(title, startTime)`.
+
+## Then your pending question
+
+**Why do the seed's class start times need to be computed from "now" instead of hardcoded dates like `2026-10-06`?** Think about what happens when you run the seed a month from now, and what your `/schedule` page is supposed to show.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+give me the answer for the startTime question
+
+all done and verified
+
+✔ Are you sure you want to create and apply this migration? … yes  
+Applying migration `20261005074633_add_unique_keys_for_seeding`
+
+The following migration(s) have been created and applied from new schema changes:
+
+prisma/migrations/  
+└─ 20261005074633_add_unique_keys_for_seeding/  
+└─ migration.sql
+
+Your database is now in sync with your schema.
+
+➜ bloom-wellness git:(main) ✗ npx prisma generate  
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.6.0) to ./generated/prisma in 81ms
+
+➜ bloom-wellness git:(main) ✗
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## The answer
+
+The `/schedule` page shows **upcoming** classes. It filters on something like `startTime > now`.
+
+If you hardcode `2026-10-06`:
+
+- Today (Oct 5) it works. The classes are tomorrow, so they show up.
+- Run the same seed a month from now and those dates are in the **past**. Every seeded class is already over, so `/schedule` is empty. You'd think your page was broken when the data is simply stale.
+- Worse, it fails quietly. Nothing errors. You just see an empty page and have to work out why.
+
+So the seed computes dates **relative to now**: "the next Tuesday at 6pm", "the day after tomorrow at 9am". Run it any day and you always get classes in the near future.
+
+## The second reason, which ties back to the unique key
+
+You made `[title, startTime]` unique, and `upsert` looks classes up by that pair. If start times are computed from "now", running the seed on a _different day_ produces _different_ start times, so `upsert` creates **new** rows instead of matching the old ones. Old past classes pile up next to the new ones.
+
+That's harmless for a dev database, but it means "safe to re-run" is only fully true **on the same day**. For a seed, that's an acceptable trade-off. If it bothers you, add a small cleanup step at the top of the seed: delete classes that have no bookings and whose `startTime` is in the past.
+
+## Next step: write the seed
+
+All the pieces are in place now: `tsx`, `bcryptjs`, the `seed` entry in `prisma.config.ts`, and the unique keys. Create `prisma/seed.ts`.
+
+Two things to decide before you write it:
+
+1. **Imports.** The seed runs outside Next.js, so it can't use your `@/lib/prisma` alias. How will it get a `PrismaClient`? (Hint: it needs the same three pieces as `prisma.ts`: the generated client, the adapter, and a connection string. Remember `dotenv/config` so it can read `.env`.)
+2. **Password hashing.** Which bcryptjs function turns `"password123"` into a hash, and why should the seed hash once and reuse the result rather than hash for every user?
+
+Take an attempt at the seed in this order: users (upsert by email), packages (upsert by name), then classes (upsert by `title_startTime`). Paste what you have, even if it's partial, and I'll review it like a PR.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+give me the seed.ts code and explain it
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# `prisma/seed.ts`
+
+```typescript
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
+
+// Returns a Date 1-7 days from now, on the given weekday (0=Sun ... 6=Sat) and hour.
+function nextWeekday(weekday: number, hour: number): Date {
+  const date = new Date();
+  date.setHours(hour, 0, 0, 0); // zero out minutes/seconds so re-runs get the same value
+  const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1;
+  date.setDate(date.getDate() + daysAhead);
+  return date;
+}
+
+async function main() {
+  // 1. Users
+  const hashedPassword = await bcrypt.hash("password123", 10);
+
+  async function upsertUser(
+    name: string,
+    email: string,
+    role: "ADMIN" | "INSTRUCTOR" | "CLIENT"
+  ) {
+    return prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { name, email, hashedPassword, role },
+    });
+  }
+
+  await upsertUser("Sarah", "sarah@bloom.test", "ADMIN");
+  const maya = await upsertUser("Maya", "maya@bloom.test", "INSTRUCTOR");
+  const liam = await upsertUser("Liam", "liam@bloom.test", "INSTRUCTOR");
+  const noor = await upsertUser("Noor", "noor@bloom.test", "INSTRUCTOR");
+  await upsertUser("Test Client", "client@bloom.test", "CLIENT");
+
+  // 2. Packages
+  await prisma.package.upsert({
+    where: { name: "5-Class Pack" },
+    update: {},
+    create: {
+      name: "5-Class Pack",
+      type: "CLASS_PACK",
+      price: "90.00",
+      classCount: 5,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: "Monthly Unlimited" },
+    update: {},
+    create: {
+      name: "Monthly Unlimited",
+      type: "UNLIMITED_SUBSCRIPTION",
+      price: "150.00",
+    },
+  });
+
+  // 3. Classes (need the instructor ids from step 1)
+  const classes = [
+    { title: "Vinyasa Yoga", weekday: 2, hour: 18, capacity: 15, instructorId: maya.id },
+    { title: "Pilates", weekday: 3, hour: 9, capacity: 10, instructorId: liam.id },
+    { title: "HIIT Fitness", weekday: 4, hour: 18, capacity: 12, instructorId: noor.id },
+    { title: "Morning Yoga", weekday: 6, hour: 9, capacity: 15, instructorId: maya.id },
+  ];
+
+  for (const c of classes) {
+    const startTime = nextWeekday(c.weekday, c.hour);
+    await prisma.class.upsert({
+      where: { title_startTime: { title: c.title, startTime } },
+      update: {},
+      create: {
+        title: c.title,
+        description: `${c.title} at Bloom Wellness Studio`,
+        startTime,
+        durationMins: 60,
+        capacity: c.capacity,
+        instructorId: c.instructorId,
+      },
+    });
+  }
+
+  console.log("Seed complete");
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());
+```
+
+## Step by step
+
+### The setup (top of the file)
+
+- `import "dotenv/config"` loads your `.env`. The seed runs outside Next.js, so nobody else loads it for you.
+- The adapter and client are the same translator and delivery driver from `prisma.ts`. There's no singleton here, because the script runs once and exits, so hot reloads can't create extra clients.
+- The import path is `../generated/prisma/client` (one level up), because the file is in `prisma/`, not `src/lib/`.
+
+### `nextWeekday` (the date helper)
+
+This is the answer to the earlier question: dates computed from now, never hardcoded.
+
+- `setHours(hour, 0, 0, 0)` sets the time to exactly, say, 18:00:00.000. Zeroing the minutes, seconds and milliseconds matters, because `upsert` matches on `title + startTime`. If the milliseconds differed on every run, nothing would ever match and you'd get duplicates.
+- `daysAhead` always gives 1 to 7 days from today. Always looking ahead means the same-day result doesn't flip depending on what time you run it.
+
+### Users
+
+- **Hash once, reuse.** `bcrypt.hash` is deliberately slow (that's what makes cracking passwords hard). Hashing once and reusing it for all 5 users is faster. The `10` is the cost factor, and 10 is the usual default.
+- `upsert` with `where: { email }` means "find the user with this email. If they exist, run `update`. If not, run `create`."
+- `update: {}` means "if it already exists, change nothing." That's what makes the seed safe to re-run.
+- `upsertUser` is a small helper so you don't repeat the same 5 lines five times.
+- Instructors are kept in variables (`maya`, `liam`, `noor`) because classes need their `id`s.
+
+### Packages
+
+- The same `upsert` pattern, using `name`, which you made `@unique`.
+- Prices are strings (`"90.00"`). `Decimal` fields accept strings, which avoids float rounding on the way in.
+- `classCount` is left out for the unlimited pass, so it's `null`. That's the nullable column working as designed.
+- The prices are placeholders I made up. Sarah never gave real ones.
+
+### Classes
+
+- The order matters: classes come after users, because `instructorId` needs a real user id. This is the dependency order from earlier.
+- `title_startTime` is the name Prisma generated from your `@@unique([title, startTime])`.
+- Capacities match what Sarah said (yoga 15, pilates 10).
+
+### The ending
+
+- `.catch` prints the error and exits with code 1, so a failed seed doesn't look successful.
+- `.finally` calls `$disconnect()`, which closes the connections. Without it the script can hang after finishing.
+
+## Honest caveat
+
+The "safe to re-run" claim holds on the same day. On a different day the start times change, so you'd get a second set of classes next to the old ones. It's fine for dev data.
+
+## Verify it
+
+```bash
+npx prisma db seed
+npx prisma db seed
+```
+
+Run it **twice** on purpose. The second run should finish with no errors and no duplicates. Then check Neon's Tables view: expect 5 users, 2 packages and 4 classes.
+
+Before running it the second time, predict: what would have happened to the packages if you hadn't added `@unique` to `Package.name`?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+explain this simpler:(  
+Honest caveat  
+The "safe to re-run" claim holds on the same day. On a different day the start times change, so you'd get a second set of classes next to the old ones. It's fine for dev data.  
+)
+
+and why weekdays are numbers not names, I think day names is better
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## The caveat, simpler
+
+The seed asks: "does a class called _Vinyasa Yoga_ at _this exact date and time_ already exist?"
+
+- **Run it twice today:** both runs calculate the same date, so the second run finds the class and does nothing. No duplicates.
+- **Run it tomorrow:** "next Tuesday at 6pm" can now be a different date than yesterday's answer. The seed asks again, finds no class at that new date, and creates a new one.
+
+Now the database has both. Nothing breaks, you just have a few old classes sitting next to the new ones.
+
+Example: you seed on Monday and "next Tuesday" is Oct 6. Seed again on Wednesday and "next Tuesday" is Oct 13. Now you have two Vinyasa Yoga classes, one per date.
+
+For a dev database that's fine. It's practice data, and extra classes cost you nothing.
+
+## Why numbers instead of day names
+
+It's not a design choice of yours or mine. JavaScript made it. `date.getDay()` returns a **number**: 0 = Sunday, 1 = Monday, ... 6 = Saturday. My code compares against that number, so the input had to be a number too.
+
+But you're right that names read better. `weekday: 2` forces you to remember that 2 means Tuesday, and a typo like `7` fails quietly. That's what we call a "magic number."
+
+## The fix: a lookup object
+
+```typescript
+const WEEKDAY = {
+  SUNDAY: 0,
+  MONDAY: 1,
+  TUESDAY: 2,
+  WEDNESDAY: 3,
+  THURSDAY: 4,
+  FRIDAY: 5,
+  SATURDAY: 6,
+} as const;
+```
+
+Then the class list reads naturally:
+
+```typescript
+{ title: "Vinyasa Yoga", weekday: WEEKDAY.TUESDAY, hour: 18, ... }
+```
+
+The helper function stays the same, because `WEEKDAY.TUESDAY` is still the number 2 underneath. You get readable code, and the computer still gets the number it needs.
+
+You can tighten the function's parameter type so only valid values are accepted:
+
+```typescript
+function nextWeekday(weekday: (typeof WEEKDAY)[keyof typeof WEEKDAY], hour: number): Date
+```
+
+That's a small TypeScript lesson for Gap 3. It means "the value must be one of the numbers inside `WEEKDAY`." If you find it too much for now, keep `weekday: number`, since the lookup object already fixes the readability problem.
+
+## Your task
+
+1. Add the `WEEKDAY` object above `nextWeekday` in `seed.ts`.
+2. Replace the numbers in the `classes` array with `WEEKDAY.TUESDAY` and so on.
+3. Run `npx prisma db seed` twice and share the output.
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   why this is different from the seed file in shopnext: (
+
+```typescript
+async function main() {
+  await prisma.product.deleteMany()
+
+  await prisma.product.createMany({
+    data: [
+      {
+        name: "Wireless Headphones",
+        slug: "wireless-headphones",
+        price: 99.99,
+        description: "High quality wireless headphones with noise cancellation.",
+        images: ["https://placehold.co/600x400?text=Headphones"],
+        stock: 50,
+        category: "Electronics",
+        rating: 4.5,
+      },
+      {
+        name: "Running Shoes",
+        slug: "running-shoes",
+        price: 79.99,
+        description: "Lightweight and comfortable running shoes for all terrains.",
+        images: ["https://placehold.co/600x400?text=Shoes"],
+        stock: 30,
+        category: "Sports",
+        rating: 4.2,
+      },
+      {
+        name: "Coffee Maker",
+        slug: "coffee-maker",
+        price: 49.99,
+        description: "Brew the perfect cup of coffee every morning.",
+        images: ["https://placehold.co/600x400?text=Coffee+Maker"],
+        stock: 20,
+        category: "Kitchen",
+        rating: 4.7,
+      },
+      {
+        name: "Yoga Mat",
+        slug: "yoga-mat",
+        price: 29.99,
+        description: "Non-slip yoga mat with carrying strap.",
+        images: ["https://placehold.co/600x400?text=Yoga+Mat"],
+        stock: 100,
+        category: "Sports",
+        rating: 4.0,
+      },
+      {
+        name: "Mechanical Keyboard",
+        slug: "mechanical-keyboard",
+        price: 129.99,
+        description: "Tactile mechanical keyboard with RGB backlight.",
+        images: ["https://placehold.co/600x400?text=Keyboard"],
+        stock: 15,
+        category: "Electronics",
+        rating: 4.8,
+      },
+    ],
+  })
+
+  console.log("✅ Database seeded successfully")
+}
+
+main()
+  .catch((error) => {
+    console.error("❌ Seed failed:", error)
+    process.exit(1)
+  })
+  .finally(async () => {
+    await prisma.$disconnect()
+  })
+```
+
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good observation. The two seeds follow the same skeleton (`main()`, `.catch`, `.finally`), but they differ in three places, and each difference comes from the schema, not from taste.
+
+## Difference 1: wipe-first vs upsert
+
+ShopNext:
+
+```typescript
+await prisma.product.deleteMany()
+await prisma.product.createMany({ ... })
+```
+
+This is the **wipe-first** approach we discussed. Delete everything, insert fresh. It's simple and always gives you the same result.
+
+It works there because `Product` was a leaf. In ShopNext's seed, the only table being wiped is products, and nothing you'd lose depends on them yet.
+
+Bloom has users, and users are different. Later they'll have purchases, credits and bookings pointing at them. `deleteMany()` on `User` would either fail (foreign keys block it) or force you to delete the whole chain first, in reverse order: bookings, credits, subscriptions, purchases, classes, then users. And it would erase any test accounts you created by hand. `upsert` avoids all of that, because it only adds what's missing.
+
+Wipe-first is perfectly valid for ShopNext. It's just the wrong fit for this schema. That's the point of the earlier question about running the seed twice.
+
+## Difference 2: `createMany` vs `upsert` in a loop
+
+`createMany` inserts many rows in one database call, so it's fast and compact. But it has no "update if exists" mode, so it can't be re-run safely without wiping first.
+
+`upsert` handles **one row per call**, so the seed uses a loop. Five users and four classes is tiny, so speed doesn't matter.
+
+## Difference 3: the setup at the top
+
+Your pasted ShopNext excerpt starts at `main()`, so I can't see its top. But the real file must create `prisma` somewhere. Two possibilities:
+
+- It imports `prisma` from `src/lib/prisma`, or
+- It builds its own client the way Bloom's seed does.
+
+Check the top of ShopNext's file. The tell is whether it uses `dotenv/config` and the adapter directly. A seed runs outside Next.js, so the `@/` alias doesn't work there, which is why Bloom's seed builds its own client.
+
+## What's the same
+
+- `main()` with `.catch` that exits with code 1
+- `.finally` that calls `$disconnect()`
+- Plain data, no tricks
+
+So the structure is a standard seed template. What changed is the strategy inside `main()`, and that strategy follows from the schema: leaf table means wipe is fine, tables with dependents and unique keys means upsert.
+
+## Your turn
+
+ShopNext's seed has hardcoded prices like `99.99` as numbers, but Bloom's uses strings like `"90.00"`. Remember what type `price` was in ShopNext's schema compared to Bloom's `Decimal`. Why might that difference matter for how you write the value?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+price was Float : (
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  //output   = "../src/generated/prisma"
+  output = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  id          String      @id @default(uuid())
+  name        String
+  slug        String      @unique
+  price       Float
+  description String
+  images      String[]
+  stock       Int
+  category    String
+  rating      Float       @default(0)
+  createdAt   DateTime    @default(now())
+  orderItems  OrderItem[]
+  reviews     Review[]
+}
+
+model User {
+  id             String   @id @default(uuid())
+  name           String
+  email          String   @unique
+  hashedPassword String
+  role           Role     @default(USER)
+  createdAt      DateTime @default(now())
+  orders         Order[]
+  reviews        Review[]
+}
+
+model Order {
+  id         String      @id @default(uuid())
+  userId     String
+  createdAt  DateTime    @default(now())
+  user       User        @relation(fields: [userId], references: [id])
+  orderItems OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  price     Float
+  quantity  Int
+  orderId   String
+  productId String
+  order     Order   @relation(fields: [orderId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int
+  comment   String
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+```
+
+)
+
+and setup at the top is the same: (
+
+```typescript
+import "dotenv/config"
+import { PrismaClient } from "../generated/prisma/client"
+import { PrismaPg } from "@prisma/adapter-pg"
+
+// PrismaPg is the driver adapter that connects Prisma to PostgreSQL
+// It takes your connection string and handles the actual TCP connection
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL,
+})
+
+// Now PrismaClient receives the adapter instead of managing
+// the connection itself - this is the Prisma 7 way
+const prisma = new PrismaClient({ adapter })
+```
+
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Yes, `price` was `Float` in ShopNext, and `Decimal` in Bloom. Your setup block also matches, so Difference 3 is settled: ShopNext's seed builds its own client the same way.
+
+## Why the type changes how you write the value
+
+**`Float`** maps to a JavaScript `number`, so `99.99` is the natural thing to write.
+
+**`Decimal`** is exact. Prisma gives you a `Decimal` object, not a `number`. For input, Prisma accepts a `string`, a `number`, or a `Decimal` object.
+
+So `price: 90.00` would also be accepted. The risk is the **JavaScript number itself**:
+
+- JS stores numbers as binary floats. `99.99` can't be represented exactly, so it's stored as an approximation.
+- If you pass that number into a `Decimal` column, the approximation goes in. A string like `"90.00"` goes in exactly as written.
+
+For round values like `90.00` it makes no practical difference. But for something like `19.99` or `0.1 + 0.2`, a string is the safe habit, because **the string never passes through a float**.
+
+So the rule of thumb: with `Float` columns, write numbers. With `Decimal` columns, write strings.
+
+## Reading it back
+
+This is the other half of the difference. Reading `purchase.amountPaid` gives a `Decimal` **object**, not a number:
+
+```typescript
+purchase.amountPaid + 5        // won't do what you expect
+purchase.amountPaid.toNumber() // plain number, for display
+purchase.amountPaid.toString() // "90" or "90.00", for exact text
+```
+
+ShopNext never needed `.toNumber()`, because `Float` came back as a plain number. When you build the packages page, you'll need it, otherwise React will complain or show something unexpected. Remember that when we get there.
+
+## Your task
+
+1. Add the `WEEKDAY` object to `seed.ts` and use it in the class list.
+2. Run it twice:
+
+```bash
+npx prisma db seed
+npx prisma db seed
+```
+
+3. Share the output, and check Neon's Tables view. Expect 5 users, 2 packages, 4 classes.
+
+Also answer the question from earlier: if `Package.name` had no `@unique`, what would the second run have done to the packages?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+I also don't understand this : (  
+The caveat, simpler  
+The seed asks: "does a class called Vinyasa Yoga at this exact date and time already exist?"
+
+- Run it twice today: both runs calculate the same date, so the second run finds the class and does nothing. No duplicates.
+- Run it tomorrow: "next Tuesday at 6pm" can now be a different date than yesterday's answer. The seed asks again, finds no class at that new date, and creates a new one.
+
+Now the database has both. Nothing breaks, you just have a few old classes sitting next to the new ones.  
+Example: you seed on Monday and "next Tuesday" is Oct 6. Seed again on Wednesday and "next Tuesday" is Oct 13. Now you have two Vinyasa Yoga classes, one per date.  
+For a dev database that's fine. It's practice data, and extra classes cost you nothing.  
+)
+
+simplify it as you can
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## The idea in one sentence
+
+The seed decides **"does this class already exist?"** by checking the **title and the exact date**. If the date changes, it's a different class to the seed.
+
+## A simple picture
+
+Think of a paper calendar with sticky notes.
+
+**Monday:** you ask, "What's the next Tuesday?" It's Oct 6. You stick a note on Oct 6: _Vinyasa Yoga_.
+
+**Monday, again:** you ask the same question. It's still Oct 6. You look at the calendar, see the note is already there, and add nothing.
+
+**Wednesday:** you ask again, "What's the next Tuesday?" Now Oct 6 has passed, so the answer is **Oct 13**. You look at Oct 13, see no note, and stick a new one: _Vinyasa Yoga_.
+
+Now the calendar has two notes: Oct 6 and Oct 13. The old one stays, because the seed never removes anything.
+
+## Why this happens
+
+The seed's question is "title + date already exists?" The date comes from **today's date**, so it moves forward as days pass. A different day gives a different date, so the seed treats it as a new class.
+
+|When you run the seed|"Next Tuesday"|Result|
+|---|---|---|
+|Monday (1st time)|Oct 6|creates the class|
+|Monday (2nd time)|Oct 6|already exists, does nothing|
+|Wednesday|Oct 13|creates a **new** class|
+
+## Is it a problem?
+
+No. You get a few extra practice classes in a dev database, and nothing breaks. It only matters if you wanted exactly 4 classes forever.
+
+## Your task
+
+Run `npx prisma db seed` twice in a row today and check Neon. If the "safe to re-run" idea works, you should still see only **4 classes** after the second run.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+but we made title + startTime unique for this problem as I think ?
+
+we don't need duplicates classes, right ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good push back, but the unique key was solving a different problem than the one in the caveat.
+
+## What `title + startTime` unique actually blocks
+
+It blocks **the exact same class at the exact same time**. Two "Vinyasa Yoga" rows both on Oct 6 at 6pm: the database refuses the second.
+
+That is a real duplicate, and the key protects you from it.
+
+## What it does not block
+
+"Vinyasa Yoga on Oct 6" and "Vinyasa Yoga on Oct 13" are **not duplicates**. They're two different sessions on two different dates. A studio has the same class every week, so the database must allow this. If it blocked it, Sarah could only ever schedule each class once.
+
+So the old Oct 6 class and the new Oct 13 class don't conflict. Both are valid rows.
+
+## Two kinds of "duplicate"
+
+|Case|Is it a real duplicate?|Blocked by the unique key?|
+|---|---|---|
+|Same title, same date and time, twice|Yes|**Yes**|
+|Same title, different weeks|No, it's a weekly class|No (and shouldn't be)|
+
+The caveat was about the second case. The seed creates a **new week's class** when you run it on a different day. To the database that's a legitimate new session, not a duplicate.
+
+## So the unique key did its job
+
+It makes re-running the seed **on the same day** safe, and it protects Sarah from creating the exact same class twice in the admin dashboard.
+
+What it can't do is know that "next Tuesday" moved. Only the seed's own logic could handle that, for example by deleting past classes with no bookings at the start, as I mentioned earlier. For dev data, that's not worth the extra code.
+
+## Your task
+
+Run `npx prisma db seed` twice today and check Neon. You should see 4 classes after both runs. That proves the unique key works for the case it was designed for.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+but if the old classes still here, I think this is confusing ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+You're right, and you've found a real weakness in the seed design, not a misunderstanding. Old classes piling up is confusing: `/schedule` filters to upcoming classes so it would hide them, but your admin dashboard and Neon would show a growing pile of past ones.
+
+There are two ways to fix it, and one is simpler than what I suggested before.
+
+## Option 1: clean up past classes at the start of the seed
+
+Before creating classes, delete the ones that already happened and have no bookings:
+
+```typescript
+await prisma.class.deleteMany({
+  where: {
+    startTime: { lt: new Date() },
+    bookings: { none: {} },
+  },
+});
+```
+
+Read it as: "delete classes whose start time is in the past **and** that have no bookings." The `bookings: { none: {} }` part protects real history. A past class someone actually booked is never deleted, and foreign keys wouldn't allow it anyway.
+
+Put it at the top of step 3 (the classes section), before the loop. Now each run leaves you with the current set of upcoming classes and no stale ones.
+
+## Option 2: wipe all seed classes every time
+
+Delete every class with no bookings, then insert fresh. Simpler, but it would also delete future classes you created by hand in the admin dashboard.
+
+## My recommendation
+
+Option 1. It only removes what is clearly dead (past and unbooked), so it never surprises you.
+
+One honest limit: if you seed on Monday and again on Wednesday, Monday's classes are still in the future (Tuesday hasn't happened), so they stay next to the new ones for a few days. That is the same "different date, different class" behavior as before. It only cleans up once the old dates pass. For the dev database that is acceptable. If you want an exact set of 4 every time, use Option 2 and accept that it erases manual test classes.
+
+## Your task
+
+Which option fits how you'll use the dev database, and why? Think about whether you'll create test classes by hand through the admin dashboard later. Then add your choice to `seed.ts` and run `npx prisma db seed` twice.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+if I apply option 1
+
+the data of old classes still here so sarah can make benefit from it
+
+for example: it may need to know how attend old classes or how it was booked or any information about these classes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Your reasoning is right, and it points at a real principle. Past classes with bookings are **business history**. Sarah may want to know who attended, who no-showed, and which classes were popular. Deleting them would destroy information she needs (and the booking-history feature you added to v1 depends on it).
+
+## But look at what Option 1 actually deletes
+
+It only removes classes that are **past AND have zero bookings**. So:
+
+|Past class|Option 1|
+|---|---|
+|Someone booked it (attended, no-show, cancelled)|**Kept**, history is safe|
+|Nobody ever booked it|Deleted|
+
+A class nobody booked has no attendance, no bookings and no revenue tied to it, so there's nothing for Sarah to learn from it except "it existed". Option 1 protects exactly the data you're worried about.
+
+## One honest caveat
+
+That empty class does hold _one_ piece of information: "we offered this and nobody came." If Sarah later wants analytics on which classes are unpopular, deleting empty past classes would hide that. Analytics is a Phase 2 item, so it doesn't affect v1.
+
+## Seed vs. real life
+
+This matters most in one place: **the cleanup belongs only in the seed.** The seed is a development tool, and it runs against your practice database. In the real product, the admin dashboard should **never** auto-delete past classes. When Sarah cancels or removes a class, the right design is usually to mark it (a status or `cancelledAt`), not delete it, so history stays intact. That's a design decision for later.
+
+## Your task
+
+1. Add the `deleteMany` cleanup (Option 1) before the classes loop in `seed.ts`.
+2. Run `npx prisma db seed` twice and share the output.
+3. Check Neon: expect 5 users, 2 packages and 4 classes.
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+ function nextWeekday(weekday: number, hour: number): Date { const date = new Date(); date.setHours(hour, 0, 0, 0); // zero out minutes/seconds so re-runs get the same value const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1; date.setDate(date.getDate() + daysAhead); return date; }
+
+explain this function step by step
+
+and can I set a class for example 9:30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# `nextWeekday` step by step
+
+```typescript
+function nextWeekday(weekday: number, hour: number): Date {
+  const date = new Date();
+  date.setHours(hour, 0, 0, 0);
+  const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1;
+  date.setDate(date.getDate() + daysAhead);
+  return date;
+}
+```
+
+## Goal
+
+"Give me a Date for the next given weekday at a given hour, always 1 to 7 days from today."
+
+## Line 1: the signature
+
+`weekday` is a number (0 = Sunday ... 6 = Saturday, because that's what JS uses). `hour` is 0-23. It returns a `Date`.
+
+## Line 2: `const date = new Date()`
+
+Creates a Date holding **right now** (today's date and the current time).
+
+## Line 3: `date.setHours(hour, 0, 0, 0)`
+
+Changes only the **time part** of that Date. The arguments are hours, minutes, seconds, milliseconds. So `setHours(18, 0, 0, 0)` makes the time exactly 18:00:00.000 and keeps today's date. This is the zeroing that makes re-runs produce identical values.
+
+## Line 4: the maths
+
+```typescript
+const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1;
+```
+
+`date.getDay()` is today's weekday number. The question is: how many days until the target weekday, **at least 1** and **at most 7**?
+
+Build it in pieces:
+
+1. `weekday - date.getDay()` is the plain difference. It can be negative. Today Monday (1), target Friday (5): `5 - 1 = 4`. Today Friday (5), target Monday (1): `1 - 5 = -4`.
+2. `% 7` wraps numbers into the 0-6 range. But JS's `%` keeps negative signs (`-4 % 7` is `-4`), which is useless here.
+3. So we add `+ 6` first. That makes the number non-negative before the `% 7`, and it is also what shifts the result so that "same day" becomes 6 (not 0).
+4. Then `+ 1` shifts the result from 0-6 to 1-7.
+
+Together, `(x + 6) % 7 + 1` is a trick meaning "the distance to the target, but 0 counts as 7." Real examples:
+
+|Today|Target|Calculation|daysAhead|
+|---|---|---|---|
+|Monday (1)|Friday (5)|`(4+6)%7+1 = 3+1`|4|
+|Friday (5)|Monday (1)|`(-4+6)%7+1 = 2+1`|3|
+|Tuesday (2)|Tuesday (2)|`(0+6)%7+1 = 6+1`|7|
+
+Check the second row: from Friday, Monday is 3 days ahead. Correct. The third: same weekday gives 7 (next week), never 0 (today).
+
+## Line 5: `date.setDate(date.getDate() + daysAhead)`
+
+`getDate()` is the day of the month (e.g. 5). Adding `daysAhead` moves forward. JS handles month rollover for you (Oct 30 + 4 becomes Nov 3), so you never worry about month ends.
+
+## Line 6: `return date`
+
+Hands back the finished Date: the right day, at the right hour.
+
+## Can you set 9:30?
+
+Not with this function, because `hour` is a single number and minutes are hard-coded to 0 in `setHours(hour, 0, 0, 0)`.
+
+The fix is a small change: add a `minute` parameter.
+
+```typescript
+function nextWeekday(weekday: number, hour: number, minute = 0): Date {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  // ...rest unchanged
+}
+```
+
+The `minute = 0` is a **default value**, so existing calls like `nextWeekday(2, 18)` still work (6:00pm), and you write `nextWeekday(3, 9, 30)` for 9:30. In the class list you'd add a `minute: 30` field and pass it through:
+
+```typescript
+const startTime = nextWeekday(c.weekday, c.hour, c.minute);
+```
+
+For classes without a `minute`, either add `minute: 0` or make it optional in the array's shape.
+
+## Your task
+
+Predict the result: today is Wednesday (3). What does `daysAhead` equal for a target of Saturday (6)? Then for a target of Wednesday (3)? Work it through with the formula before checking.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+give me the final seed file
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Final `prisma/seed.ts`
+
+```typescript
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
+
+// Same numbers JavaScript's getDay() uses, but readable
+const WEEKDAY = {
+  SUNDAY: 0,
+  MONDAY: 1,
+  TUESDAY: 2,
+  WEDNESDAY: 3,
+  THURSDAY: 4,
+  FRIDAY: 5,
+  SATURDAY: 6,
+} as const;
+
+// Returns a Date 1-7 days from now, on the given weekday, at hour:minute
+function nextWeekday(weekday: number, hour: number, minute = 0): Date {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0); // zero seconds/ms so re-runs produce identical values
+  const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1;
+  date.setDate(date.getDate() + daysAhead);
+  return date;
+}
+
+async function main() {
+  // 1. Users (hash once, reuse for everyone)
+  const hashedPassword = await bcrypt.hash("password123", 10);
+
+  async function upsertUser(
+    name: string,
+    email: string,
+    role: "ADMIN" | "INSTRUCTOR" | "CLIENT"
+  ) {
+    return prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { name, email, hashedPassword, role },
+    });
+  }
+
+  await upsertUser("Sarah", "sarah@bloom.test", "ADMIN");
+  const maya = await upsertUser("Maya", "maya@bloom.test", "INSTRUCTOR");
+  const liam = await upsertUser("Liam", "liam@bloom.test", "INSTRUCTOR");
+  const noor = await upsertUser("Noor", "noor@bloom.test", "INSTRUCTOR");
+  await upsertUser("Test Client", "client@bloom.test", "CLIENT");
+
+  // 2. Packages (prices are placeholders)
+  await prisma.package.upsert({
+    where: { name: "5-Class Pack" },
+    update: {},
+    create: {
+      name: "5-Class Pack",
+      type: "CLASS_PACK",
+      price: "90.00",
+      classCount: 5,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: "Monthly Unlimited" },
+    update: {},
+    create: {
+      name: "Monthly Unlimited",
+      type: "UNLIMITED_SUBSCRIPTION",
+      price: "150.00",
+    },
+  });
+
+  // 3. Classes
+  // Remove past classes nobody booked. Past classes WITH bookings are kept as history.
+  await prisma.class.deleteMany({
+    where: {
+      startTime: { lt: new Date() },
+      bookings: { none: {} },
+    },
+  });
+
+  const classes = [
+    { title: "Vinyasa Yoga", weekday: WEEKDAY.TUESDAY, hour: 18, minute: 0, capacity: 15, instructorId: maya.id },
+    { title: "Pilates", weekday: WEEKDAY.WEDNESDAY, hour: 9, minute: 30, capacity: 10, instructorId: liam.id },
+    { title: "HIIT Fitness", weekday: WEEKDAY.THURSDAY, hour: 18, minute: 0, capacity: 12, instructorId: noor.id },
+    { title: "Morning Yoga", weekday: WEEKDAY.SATURDAY, hour: 9, minute: 0, capacity: 15, instructorId: maya.id },
+  ];
+
+  for (const c of classes) {
+    const startTime = nextWeekday(c.weekday, c.hour, c.minute);
+    await prisma.class.upsert({
+      where: { title_startTime: { title: c.title, startTime } },
+      update: {},
+      create: {
+        title: c.title,
+        description: `${c.title} at Bloom Wellness Studio`,
+        startTime,
+        durationMins: 60,
+        capacity: c.capacity,
+        instructorId: c.instructorId,
+      },
+    });
+  }
+
+  console.log("Seed complete");
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());
+```
+
+## What changed from the earlier version
+
+- `WEEKDAY` replaces the magic numbers.
+- `nextWeekday` takes a `minute` (default `0`), so Pilates starts at 9:30.
+- `deleteMany` cleans up past classes that nobody booked, before the loop.
+
+## Run it
+
+```bash
+npx prisma db seed
+npx prisma db seed
+```
+
+Expect `Seed complete` both times, with no errors. In Neon you should see 5 users, 2 packages and 4 classes.
+
+## Then commit
+
+```
+If applied, this commit will add a re-runnable seed script for users, packages and classes
+```
+
+## Your two open questions
+
+1. For `nextWeekday`, today is Wednesday (3). What is `daysAhead` for a target of Saturday (6)? And for Wednesday (3)? Use the formula before you check.
+2. If `Package.name` had no `@unique`, what would the second seed run have done to the packages?
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+this code: (
+
+```typescript
+await prisma.package.upsert({
+    where: { name: "5-Class Pack" },
+    update: {},
+    create: {
+      name: "5-Class Pack",
+      type: "CLASS_PACK",
+      price: "90.00",
+      classCount: 5,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: "Monthly Unlimited" },
+    update: {},
+    create: {
+      name: "Monthly Unlimited",
+      type: "UNLIMITED_SUBSCRIPTION",
+      price: "150.00",
+    },
+  });
+```
+
+) give me this error: (  
+Type '{ name: string; }' is not assignable to type 'PackageWhereUniqueInput'.  
+Type '{ name: string; }' is not assignable to type '{ id: string; } & { id?: string | undefined; AND?: PackageWhereInput | PackageWhereInput[] | undefined; OR?: PackageWhereInput[] | undefined; ... 6 more ...; purchases?: PurchaseListRelationFilter | undefined; }'.  
+Property 'id' is missing in type '{ name: string; }' but required in type '{ id: string; }'.  
+Package.ts(245, 3): 'id' is declared here.  
+Package.ts(1346, 3): The expected type comes from property 'where' which is declared here on type '{ select?: PackageSelect<DefaultArgs> | null | undefined; omit?: PackageOmit<DefaultArgs> | null | undefined; include?: PackageInclude<...> | ... 1 more ... | undefined; where: PackageWhereUniqueInput; create: (Without<...> & PackageUncheckedCreateInput) | (Without<...> & PackageCreateInput); update: (Without<...> &...'  
+)
+
+and this line: (
+
+```typescript
+where: { title_startTime: { title: c.title, startTime } },
+```
+
+) gives me this error: (  
+Object literal may only specify known properties, and 'title_startTime' does not exist in type 'ClassWhereUniqueInput'.  
+Class.ts(1570, 3): The expected type comes from property 'where' which is declared here on type '{ select?: ClassSelect<DefaultArgs> | null | undefined; omit?: ClassOmit<DefaultArgs> | null | undefined; include?: ClassInclude<DefaultArgs> | null | undefined; where: ClassWhereUniqueInput; create: (Without<...> & ClassUncheckedCreateInput) | (Without<...> & ClassCreateInput); update: (Without<...> & ClassUnchecke...'  
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Both errors say the same thing: **the generated Prisma Client doesn't know about your new unique keys.** TypeScript thinks `Package` can only be looked up by `id`, and that `Class` has no `title_startTime` key.
+
+## What the errors mean
+
+`where` in `upsert` only accepts **unique** fields. Look at the first error: `Property 'id' is missing in type '{ name: string; }'`. In the client's types, `id` is the only unique field on `Package`. So the client was generated **before** `@unique` was added to `name`.
+
+## The likely cause
+
+You did run `npx prisma generate` after the migration, and it printed success. So the most probable explanation is that **VS Code's TypeScript server is still using the old types**. It caches the generated files and doesn't always notice they changed.
+
+## The fix, in order
+
+1. **Restart the TypeScript server.** In VS Code press `Ctrl+Shift+P`, type `TypeScript: Restart TS Server`, and run it. The errors often disappear right away.
+2. **If they stay, verify the schema really has the keys.** Open `prisma/schema.prisma` and confirm you see `name String @unique` in `Package` and `@@unique([title, startTime])` in `Class`. The migration applied, so they were probably there, but check that the file was saved.
+3. **Regenerate once more** and watch for errors:
+
+```bash
+npx prisma generate
+```
+
+4. **Proof check.** Open `generated/prisma/models/Package.ts` and search for `name?: string` inside `PackageWhereUniqueInput`. If `name` appears there, the client is correct and it's only an editor cache issue. Then restart the TS server again.
+
+## Last resort
+
+If the types are still stale, delete the generated folder and rebuild it, then restart the TS server:
+
+```bash
+rm -rf generated/prisma
+npx prisma generate
+```
+
+## Why this is worth remembering
+
+In Prisma 7, a schema change takes **three** steps before your editor sees it: edit the schema, migrate, **generate**, and sometimes **restart the TS server**. Stale generated types are a classic cause of "this field doesn't exist" errors right after a schema change. This is a good one to add to your Prisma 7 checklist in ABOUT_ME.md.
+
+Try step 1 first and tell me whether the errors go away. If not, tell me what step 2 shows (does `schema.prisma` contain both unique keys?).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+restart ts server fixed it
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good, that confirms it was only the editor's cache, and your generated client and schema were fine all along.
+
+## What you just learned
+
+TypeScript's server in VS Code loads types into memory and doesn't always notice when files in `generated/prisma` change on disk. So after `prisma generate`, the files were correct, but the editor was still showing the old ones.
+
+The rule for Prisma 7: **after any schema change, run migrate, then generate, then restart the TS server if you see "property doesn't exist" errors.** Add that line to your Prisma 7 checklist in ABOUT_ME.md while it's fresh.
+
+## Next step
+
+Run the seed twice:
+
+```bash
+npx prisma db seed
+npx prisma db seed
+```
+
+Expect `Seed complete` both times with no errors. Then check Neon's Tables view: 5 users, 2 packages and 4 classes. If the second run still shows 4 classes, the unique keys and the cleanup are working together.
+
+## Then commit
+
+```
+If applied, this commit will add a re-runnable seed script for users, packages and classes
+```
+
+Two questions are still open from earlier. Try them before the next step:
+
+1. Today is Wednesday (3). What does `daysAhead` equal for a target of Saturday (6)? And for Wednesday (3)?
+2. If `Package.name` had no `@unique`, what would the second seed run have done to the packages?
+
+Share the seed output when you've run it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+➜ bloom-wellness git:(main) ✗ npx prisma db seed  
+Loaded Prisma config from prisma.config.ts.
+
+Running seed command `tsx prisma/seed.ts` ...  
+Seed complete
+
+🌱 The seed command has been executed.  
+➜ bloom-wellness git:(main) ✗
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+The first run worked: `Seed complete` and no errors. That one run proves the types, the adapter, and the connection all work together. It doesn't yet prove the seed is safe to re-run.
+
+## Next: run it a second time
+
+```bash
+npx prisma db seed
+```
+
+This run is the real test. Every `upsert` should find its row and change nothing, and the `deleteMany` should find nothing to delete.
+
+## Then check Neon
+
+Open the Tables view and count the rows:
+
+|Table|Expected|
+|---|---|
+|User|5|
+|Package|2|
+|Class|4|
+
+If the counts are still 5, 2 and 4 after the second run, then the unique keys and the upserts are doing their job.
+
+## Two checks worth making
+
+1. **Look at a user's `hashedPassword`** in Neon. It should start with something like `$2a$10$` or `$2b$10$` followed by random characters, never `password123`.
+2. **Look at the Pilates class's `startTime`.** It should show 9:30. Neon may display it in UTC, so the hour can look different from what you wrote. The database stores times in UTC and your code converts to local time when it displays them. Keep that in mind when you build the schedule page.
+
+## Then commit
+
+```
+If applied, this commit will add a re-runnable seed script for users, packages and classes
+```
+
+Two questions are still open, and I'd like your attempt before I answer:
+
+1. Today is Wednesday (3). What does `daysAhead` equal for a target of Saturday (6)? And for Wednesday (3)? Use the formula `((weekday - today + 6) % 7) + 1`.
+2. If `Package.name` had no `@unique`, what would the second seed run have done to the packages?
+
+Share the counts from Neon after the second run.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

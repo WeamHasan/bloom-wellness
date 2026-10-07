@@ -60,11 +60,13 @@ model Class {
   instructorId String
   instructor   User      @relation("InstructorClasses", fields: [instructorId], references: [id])
   bookings     Booking[]
+
+  @@unique([title, startTime])
 }
 
 model Package {
   id           String       @id @default(uuid())
-  name         String       // "5-Class Pack", "Monthly Unlimited"
+  name         String       @unique // "5-Class Pack", "Monthly Unlimited"
   type         PackageType
   price        Decimal
   classCount   Int?         // only meaningful for CLASS_PACK, null for UNLIMITED_SUBSCRIPTION
