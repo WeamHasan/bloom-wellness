@@ -31,16 +31,22 @@ enum PackageType {
   UNLIMITED_SUBSCRIPTION
 }
 
+enum ClassCategory {
+  YOGA
+  PILATES
+  FITNESS
+}
+
 model User {
-  id              String       @id @default(uuid())
-  name            String
-  email           String       @unique
-  hashedPassword  String
-  role            Role         @default(CLIENT)
-  createdAt       DateTime     @default(now())
+  id             String   @id @default(uuid())
+  name           String
+  email          String   @unique
+  hashedPassword String
+  role           Role     @default(CLIENT)
+  createdAt      DateTime @default(now())
 
   // Relations
-  classesTeaching Class[]      @relation("InstructorClasses")
+  classesTeaching Class[]        @relation("InstructorClasses")
   purchases       Purchase[]
   credits         Credit[]
   subscriptions   Subscription[]
@@ -48,13 +54,14 @@ model User {
 }
 
 model Class {
-  id           String    @id @default(uuid())
+  id           String        @id @default(uuid())
   title        String
   description  String
+  category     ClassCategory
   startTime    DateTime
   durationMins Int
   capacity     Int
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime      @default(now())
 
   // Relations
   instructorId String
@@ -65,57 +72,57 @@ model Class {
 }
 
 model Package {
-  id           String       @id @default(uuid())
-  name         String       @unique // "5-Class Pack", "Monthly Unlimited"
-  type         PackageType
-  price        Decimal
-  classCount   Int?         // only meaningful for CLASS_PACK, null for UNLIMITED_SUBSCRIPTION
-  active       Boolean      @default(true) // whether this package is still sold
+  id         String      @id @default(uuid())
+  name       String      @unique // "5-Class Pack", "Monthly Unlimited"
+  type       PackageType
+  price      Decimal
+  classCount Int? // only meaningful for CLASS_PACK, null for UNLIMITED_SUBSCRIPTION
+  active     Boolean     @default(true) // whether this package is still sold
 
   // Relations
-  purchases    Purchase[]
+  purchases Purchase[]
 }
 
 model Purchase {
-  id             String    @id @default(uuid())
-  createdAt      DateTime  @default(now())
-  amountPaid     Decimal
+  id              String   @id @default(uuid())
+  createdAt       DateTime @default(now())
+  amountPaid      Decimal
   stripeSessionId String   @unique
 
   // Relations
   userId       String
-  user         User      @relation(fields: [userId], references: [id])
+  user         User          @relation(fields: [userId], references: [id])
   packageId    String
-  package      Package   @relation(fields: [packageId], references: [id])
-  credits      Credit[]        // populated only if this Purchase was a CLASS_PACK
-  subscription Subscription?   // populated only if this Purchase was an UNLIMITED_SUBSCRIPTION
+  package      Package       @relation(fields: [packageId], references: [id])
+  credits      Credit[] // populated only if this Purchase was a CLASS_PACK
+  subscription Subscription? // populated only if this Purchase was an UNLIMITED_SUBSCRIPTION
 }
 
 model Credit {
-  id         String    @id @default(uuid())
-  expiresAt  DateTime
-  usedAt     DateTime?
+  id        String    @id @default(uuid())
+  expiresAt DateTime
+  usedAt    DateTime?
 
   // Relations
   userId     String
-  user       User      @relation(fields: [userId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
   purchaseId String
-  purchase   Purchase  @relation(fields: [purchaseId], references: [id])
-  bookingId  String?   @unique
-  booking    Booking?  @relation(fields: [bookingId], references: [id])
+  purchase   Purchase @relation(fields: [purchaseId], references: [id])
+  bookingId  String?  @unique
+  booking    Booking? @relation(fields: [bookingId], references: [id])
 }
 
 model Subscription {
-  id                String    @id @default(uuid())
-  currentPeriodEnd  DateTime
-  cancelledAt       DateTime?
-  stripeSubscriptionId String @unique
+  id                   String    @id @default(uuid())
+  currentPeriodEnd     DateTime
+  cancelledAt          DateTime?
+  stripeSubscriptionId String    @unique
 
   // Relations
   userId     String
-  user       User      @relation(fields: [userId], references: [id])
-  purchaseId String    @unique
-  purchase   Purchase  @relation(fields: [purchaseId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+  purchaseId String   @unique
+  purchase   Purchase @relation(fields: [purchaseId], references: [id])
 }
 
 model Booking {
@@ -124,9 +131,9 @@ model Booking {
   createdAt DateTime      @default(now())
 
   // Relations
-  userId    String
-  user      User          @relation(fields: [userId], references: [id])
-  classId   String
-  class     Class         @relation(fields: [classId], references: [id])
-  credit    Credit?       // present only if this booking was paid for with a Credit (not an unlimited subscription)
+  userId  String
+  user    User    @relation(fields: [userId], references: [id])
+  classId String
+  class   Class   @relation(fields: [classId], references: [id])
+  credit  Credit? // present only if this booking was paid for with a Credit (not an unlimited subscription)
 }

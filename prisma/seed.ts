@@ -2,6 +2,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { ClassCategory } from "../generated/prisma/client";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -82,6 +83,7 @@ async function main() {
   const classes = [
     {
       title: "Vinyasa Yoga",
+      category: "YOGA",
       weekday: WEEKDAY.TUESDAY,
       hour: 18,
       minute: 0,
@@ -90,6 +92,7 @@ async function main() {
     },
     {
       title: "Pilates",
+      category: "PILATES",
       weekday: WEEKDAY.WEDNESDAY,
       hour: 9,
       minute: 30,
@@ -98,6 +101,7 @@ async function main() {
     },
     {
       title: "HIIT Fitness",
+      category: "FITNESS",
       weekday: WEEKDAY.THURSDAY,
       hour: 18,
       minute: 0,
@@ -106,13 +110,22 @@ async function main() {
     },
     {
       title: "Morning Yoga",
+      category: "YOGA",
       weekday: WEEKDAY.SATURDAY,
       hour: 9,
       minute: 0,
       capacity: 15,
       instructorId: maya.id,
     },
-  ];
+  ] satisfies {
+    title: string;
+    category: ClassCategory;
+    weekday: number;
+    hour: number;
+    minute: number;
+    capacity: number;
+    instructorId: string;
+  }[];
 
   for (const c of classes) {
     const startTime = nextWeekday(c.weekday, c.hour, c.minute);
@@ -121,6 +134,7 @@ async function main() {
       update: {},
       create: {
         title: c.title,
+        category: c.category,
         description: `${c.title} at Bloom Wellness Studio`,
         startTime,
         durationMins: 60,

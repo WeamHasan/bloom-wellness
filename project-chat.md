@@ -8478,6 +8478,2880 @@ Share the counts from Neon after the second run.
 
 
 
+all verified
+
+but for time
+
+in neon:
+
+9 become 6  
+2026-10-10 06:00:00
+
+and 18 become 15  
+2026-10-13 15:00:00
+
+in prisma studio:
+
+9 become 3  
+2026-10-10T03:00:00.000Z
+
+and 18 become 12  
+2026-10-13T12:00:00.000Z
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Nothing is wrong with your data, but the numbers are worth understanding.
+
+## Why 9 became 6
+
+Your computer is in Egypt, which is **UTC+3** right now (Egypt is on daylight saving time until late October). The seed says "9:00" in your **local** time, and JavaScript converts it to UTC before it goes to the database:
+
+```
+9:00 local (UTC+3)  →  06:00 UTC
+18:00 local (UTC+3) →  15:00 UTC
+```
+
+Neon shows exactly that: 06:00 and 15:00. So Neon's numbers are correct, and the database stores UTC.
+
+## Prisma Studio looks wrong
+
+Studio shows 03:00Z and 12:00Z, which is **3 more hours** off. That is a different amount from the 3-hour shift above, so Studio isn't showing the same stored value as Neon. I'm not sure why. A likely cause is Studio shifting the display by your browser's timezone offset, which would make the "Z" label misleading, but I haven't verified that.
+
+You can check what is really stored. Add this temporarily at the end of `main()` in the seed, or in a small script:
+
+```typescript
+const c = await prisma.class.findFirst({ where: { title: "Morning Yoga" } });
+console.log(c?.startTime.toISOString()); // the real UTC value
+console.log(c?.startTime.toString());    // the same moment in your local time
+```
+
+If `toISOString()` prints `...T06:00:00.000Z` and `toString()` shows 09:00, the database is right and Studio's display is the odd one. Don't trust Studio for time values until you've checked.
+
+## What to remember
+
+1. **The database stores one universal moment (UTC).** Each tool then displays it in its own way.
+2. **Never read raw database times as "the class time."** The page you build converts to local time for display.
+3. **Seed times use the machine that runs the seed.** Seeding on a computer in another timezone gives different UTC values for the same "9:00". That is harmless for dev data.
+4. **Real product warning:** Vercel servers run in UTC. When Sarah creates a class in the admin form, "9:00 AM" has to be interpreted in **the studio's timezone**, not the server's. Otherwise her 9am class will land at the wrong hour. We'll decide that when we build the admin class form, and it's worth a line in your notes.
+
+## Your turn
+
+Egypt's daylight saving ends on October 29. If you seed a class on November 3 at "9:00" local, will its UTC hour still be 06:00? Explain why or why not.
+
+Then commit if you haven't:
+
+```
+If applied, this commit will add a re-runnable seed script for users, packages and classes
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+➜ bloom-wellness git:(main) ✗ npx prisma db seed  
+Loaded Prisma config from prisma.config.ts.
+
+Running seed command `tsx prisma/seed.ts` ...  
+Seed complete  
+2026-10-10T06:00:00.000Z  
+Sat Oct 10 2026 09:00:00 GMT+0300 (Eastern European Summer Time)
+
+🌱 The seed command has been executed.  
+➜ bloom-wellness git:(main) ✗
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+That output settles it: the database is correct, and Prisma Studio is the odd one out.
+
+## What your output proves
+
+```
+2026-10-10T06:00:00.000Z                 ← what is stored (UTC)
+Sat Oct 10 2026 09:00:00 GMT+0300        ← the same moment in your local time
+```
+
+The stored value is 06:00 UTC, which is exactly 9:00 in Egypt (UTC+3). Neon's display matched this, so both Neon and your code agree. Studio's 03:00Z doesn't match the real stored value, so don't trust Studio for time values. It's fine for checking that rows exist.
+
+## Clean up
+
+Remove the two temporary `console.log` lines from the end of `main()` in `seed.ts`. They were only for this check.
+
+## Your DST question
+
+I asked: if you seed a class on November 3 at "9:00" local, will its UTC hour still be 06:00? Look at the output above for the clue: `GMT+0300 (Eastern European Summer Time)`. The "Summer Time" part is the daylight saving shift. When it ends on October 29, Egypt goes back to UTC+2. Then 9:00 local would be 07:00 UTC, not 06:00. Try to explain why, and what that means for a studio whose class is always at "9:00 AM" on the wall clock.
+
+## Commit
+
+```
+If applied, this commit will add a re-runnable seed script for users, packages and classes
+```
+
+## Next step
+
+The database now has data, so we can show it. Before writing code, think about the first page, `/schedule`:
+
+1. Which Prisma query fetches upcoming classes in time order? (Hints: `findMany`, a `where` on `startTime`, an `orderBy`.)
+2. Spots left = `capacity` minus the number of active bookings. Which bookings should count as "taking a spot" (think of the five statuses), and how would Prisma count them without loading every booking row?
+
+Take an attempt at both, even a rough one, and we'll build the page from there.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```typescriptreact
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+    const upcomingClasses = await prisma.class.findMany({
+        where: {
+            startTime: { gte: new Date()}
+            
+        },
+        orderBy: {
+            startTime
+        }
+        
+    })
+}
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good start. You have the right shape: `findMany`, a `where` on `startTime`, and an `orderBy`. Two things need fixing, and one is a TypeScript error you've probably already seen.
+
+## 1. `orderBy: { startTime }` is a bug
+
+In `orderBy`, `{ startTime }` is JavaScript shorthand for `{ startTime: startTime }`. It reads a **variable** called `startTime`, which doesn't exist in this file. Prisma expects the field name as a key and the direction as the value:
+
+```typescript
+orderBy: { startTime: "asc" }
+```
+
+`"asc"` means earliest first, which is what a schedule needs. (This is the same shorthand trick the seed used in `where: { email }`, where a variable called `email` did exist.)
+
+## 2. The component returns nothing
+
+The function fetches the data and then ends. A page has to return JSX, otherwise React throws an error. A minimal version, just to prove the data reaches the screen:
+
+```tsx
+return (
+  <ul>
+    {upcomingClasses.map((c) => (
+      <li key={c.id}>
+        {c.title}: {c.startTime.toLocaleString()}
+      </li>
+    ))}
+  </ul>
+);
+```
+
+## 3. The file name and location
+
+For the URL `/schedule`, the file must be `src/app/schedule/page.tsx`. Next.js only treats a file named `page.tsx` inside a route folder as a page, and a `.tsx` extension is needed because it contains JSX.
+
+## 4. `gte` vs `gt`
+
+`gte` means "greater than or equal", so a class starting at exactly this moment still shows. That is fine here, and `gt` would also work.
+
+## A timezone warning to watch for
+
+`toLocaleString()` on the **server** uses the server's timezone. On your laptop that's Egypt, so it looks right. On Vercel it will be UTC, so times will look 3 hours off. This is the issue from the last message, and we'll fix it properly when we format dates. For now, it's fine for checking that data appears.
+
+## Your task
+
+1. Fix `orderBy`, add the `return`, and put the file at `src/app/schedule/page.tsx`.
+2. Run `npm run dev`, visit `/schedule`, and confirm you see 4 classes in time order.
+3. Then attempt the second question from last time: **spots left = capacity minus active bookings.** Which of the five statuses should count as "taking a spot"? Think about what happens to a spot when someone cancels.
+   
+   
+   
+   
+
+
+
+
+
+
+
+
+
+
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+    const upcomingClasses = await prisma.class.findMany({
+        where: {
+            startTime: { gte: new Date()}
+            
+        },
+        orderBy: {
+            startTime: "asc"
+        }
+        
+    })
+
+
+    return(
+        <div className="min-h-screen flex justify-center items-center">
+            <div>
+                {upcomingClasses.map((c) => (
+                    <li key={c.id}>
+                        {c.title}: {c.startTime.toLocaleString()}
+                    </li>
+                ))}
+            </div>
+        </div>
+    )
+}
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+Good! You've fixed the two issues from our previous session. Your Prisma query and JSX rendering are now fundamentally correct.
+
+Let's review it as if I were reviewing your pull request.
+
+## **1. Code review**
+
+Correct
+
+**Prisma query**
+
+```
+const upcomingClasses = await prisma.class.findMany({
+    where: {
+        startTime: { gte: new Date() }
+    },
+    orderBy: {
+        startTime: "asc"
+    }
+});
+```
+
+You correctly implemented:
+
+- `findMany()` to retrieve multiple records.
+    
+- `gte` to exclude classes that have already started.
+    
+- `orderBy: "asc"` to display the earliest class first.
+    
+
+Also, because this is an async Server Component, you can query Prisma directly without `useEffect` or client-side fetching.
+
+Small improvement
+
+**HTML structure**
+
+You're rendering `<li>` elements directly inside a `<div>`.
+
+An `<li>` should belong inside a `<ul>` or `<ol>`.
+
+Change this:
+
+```
+<div>
+    {upcomingClasses.map((c) => (
+        <li key={c.id}>
+            {c.title}: {c.startTime.toLocaleString()}
+        </li>
+    ))}
+</div>
+```
+
+To:
+
+```
+<ul>
+    {upcomingClasses.map((c) => (
+        <li key={c.id}>
+            {c.title}: {c.startTime.toLocaleString()}
+        </li>
+    ))}
+</ul>
+```
+
+One thing to remember: `toLocaleString()` uses the server's timezone when executed in a Server Component. We'll address the studio timezone properly when we work on date formatting.
+
+## **2. Your next challenge: Available spots**
+
+Now let's move from simply displaying classes to implementing actual business logic.
+
+Remember Sarah's requirement:
+
+Every class has a maximum capacity.
+
+For example:
+
+|Class|Capacity|Active bookings|Available|
+|---|---|---|---|
+|Morning Yoga|15|8|7|
+|Pilates|10|10|0|
+|Evening Yoga|15|12|3|
+
+The formula is:
+
+\[ AvailableSpots = Capacity - ActiveBookings \]
+
+Here's your challenge.
+
+**Question 1:** Looking at your Prisma schema, which relationship allows you to access a class's bookings?
+
+**Question 2:** Prisma has a feature that lets you count related records without fetching every booking into memory.
+
+Can you remember its name?
+
+**Question 3:** Which booking statuses should count toward class capacity?
+
+Don't write code yet. Explain your reasoning first.
+
+I want you to understand the database query before implementing it. That's how we'll continue building Bloom Wellness.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+before the available spots 
+
+the code of schedule does not show any classes ?
+
+when I ran this code before weeks it works correctly
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+The most likely reason is **the class dates have passed**.
+
+Look at this condition:
+
+```
+startTime: {
+    gte: new Date()
+}
+```
+
+It means: _return only classes whose_ `_startTime_` _is greater than or equal to the current date and time._
+
+So the code can be perfectly correct while returning no classes today. A class that appeared as upcoming a few weeks ago may now be in the past and therefore excluded.
+
+Let's verify that before changing anything.
+
+I checked our previous project notes, and they confirm something important about your seed script:
+
+- It calculates class dates relative to the day you run the seed (`nextWeekday`).
+    
+- It deletes past classes that have no bookings.
+    
+- It creates the next upcoming sessions.
+    
+
+**But that only happens when you run the seed again.** If you haven't run it for weeks, the database may still contain only the old classes.
+
+project bloom wellness first freelance project.md
+
+### **Let's diagnose it without changing anything**
+
+Temporarily remove the `where` filter and inspect all classes:
+
+```
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+    const allClasses = await prisma.class.findMany({
+        orderBy: {
+            startTime: "asc"
+        }
+    });
+
+    console.log("Current server time:", new Date());
+    console.log("All classes:", allClasses);
+
+    return (
+        <div>
+            {allClasses.map((c) => (
+                <li key={c.id}>
+                    {c.title}: {c.startTime.toLocaleString()}
+                </li>
+            ))}
+        </div>
+    );
+}
+```
+
+Now refresh `/schedule`.
+
+**Tell me what happens:**
+
+1. Do you see the old classes, but their dates are in the past?
+    
+2. Do you see classes with future dates?
+    
+3. Or do you see no classes at all?
+    
+
+This will tell us whether the problem is the date filter or whether the database has no class records. Let's establish that before touching the seed or changing the query.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+this in the page: (
+
+1. Pilates: 10/7/2026, 9:30:00 AM
+2. HIIT Fitness: 10/8/2026, 6:00:00 PM
+3. Morning Yoga: 10/10/2026, 9:00:00 AM
+4. Vinyasa Yoga: 10/13/2026, 6:00:00 PM
+
+)
+
+and this in terminal: (
+
+Current server time: 2026-11-22T08:21:14.652Z  
+All classes: [  
+{  
+id: 'b64f06f5-c638-426a-b7f1-ac8830575216',  
+title: 'Pilates',  
+description: 'Pilates at Bloom Wellness Studio',  
+startTime: 2026-10-07T06:30:00.000Z,  
+durationMins: 60,  
+capacity: 10,  
+createdAt: 2026-10-06T11:23:47.106Z,  
+instructorId: '149c685b-251d-4879-a2b4-dc29258e6ee7'  
+},  
+{  
+id: '8fc0d8ed-b162-492e-9fe9-096ef4e60082',  
+title: 'HIIT Fitness',  
+description: 'HIIT Fitness at Bloom Wellness Studio',  
+startTime: 2026-10-08T15:00:00.000Z,  
+durationMins: 60,  
+capacity: 12,  
+createdAt: 2026-10-06T11:23:47.901Z,  
+instructorId: 'b6372364-b580-4026-a68e-1f549d98cdd5'  
+},  
+{  
+id: '33a70a89-5e71-4e18-869e-5ff54ea2406c',  
+title: 'Morning Yoga',  
+description: 'Morning Yoga at Bloom Wellness Studio',  
+startTime: 2026-10-10T06:00:00.000Z,  
+durationMins: 60,  
+capacity: 15,  
+createdAt: 2026-10-06T11:23:48.693Z,  
+instructorId: 'e5c14200-3e58-4e5c-b6b4-c8d5efb18a4b'  
+},  
+{  
+id: '7735e08d-7d66-4494-a090-d7206fe0fc9b',  
+title: 'Vinyasa Yoga',  
+description: 'Vinyasa Yoga at Bloom Wellness Studio',  
+startTime: 2026-10-13T15:00:00.000Z,  
+durationMins: 60,  
+capacity: 15,  
+createdAt: 2026-10-06T11:23:46.302Z,  
+instructorId: 'e5c14200-3e58-4e5c-b6b4-c8d5efb18a4b'  
+}  
+]  
+GET /schedule 200 in 1452ms (next.js: 4ms, application-code: 1448ms)
+
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Perfect. Now we have the answer. Your Prisma query is working correctly. The problem is **the dates in your database are outdated**.
+
+Look at the two dates:
+
+**Current server time**
+
+November 22, 2026
+
+# **2026-11-22**
+
+**Dates stored in your database**
+
+Pilates
+
+October 7 · Past
+
+HIIT Fitness
+
+October 8 · Past
+
+Morning Yoga
+
+October 10 · Past
+
+Vinyasa Yoga
+
+October 13 · Past
+
+All four classes happened in October. Your query says:
+
+```
+startTime: {
+    gte: new Date()
+}
+```
+
+In plain English:
+
+> Give me classes starting now or sometime in the future.
+
+None of your four classes meets that condition.
+
+### **Why did this happen?**
+
+Remember our `seed.ts` logic?
+
+It calculates class dates dynamically using `nextWeekday()`.
+
+But you last ran the seed around October 6. It doesn't automatically generate new classes as days pass.
+
+### **Let's fix it**
+
+Run this command from your project directory:
+
+```
+npx prisma db seed
+```
+
+Remember, our seed already has this cleanup:
+
+```
+await prisma.class.deleteMany({
+    where: {
+        startTime: { lt: new Date() },
+        bookings: { none: {} },
+    },
+});
+```
+
+So it will:
+
+1. Delete past classes that have no bookings.
+    
+2. Preserve past classes that have bookings (important for historical records).
+    
+3. Create the next upcoming classes.
+    
+
+Then refresh `/schedule`.
+
+**One important distinction:** This is a development seed, not the mechanism we'll use in production. Later, Sarah will create and schedule real classes through the admin dashboard. We shouldn't rely on running a seed to maintain a real studio's schedule.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+now it works
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Great! That confirms the diagnosis. 🎉
+
+Your `/schedule` page is now working, and we've verified three important things:
+
+- Prisma retrieves the class records correctly.
+    
+- The `startTime >= now` filter works as expected.
+    
+- Your seed script generates fresh upcoming classes and cleans up past unbooked ones.
+    
+
+**Before moving to available spots**, keep the temporary `console.log` statements and unfiltered query out of your final page. Restore the original upcoming-classes query and remove the debugging logs.
+
+Then we're ready for the next step: calculating how many seats are available in each class.
+
+
+
+
+
+
+
+
+
+
+ok 
+
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+  const upcomingClasses = await prisma.class.findMany({
+    where: {
+      startTime: { gte: new Date() },
+    },
+    orderBy: {
+      startTime: "asc",
+    },
+  });
+
+  //console.log("Current server time:", new Date());
+
+  return (
+    <div className="min-h-screen flex justify-center items-center">
+      <ul>
+        {upcomingClasses.map((c) => (
+          <li key={c.id}>
+            {c.title}: {c.startTime.toLocaleString()}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good. Your `/schedule` page is now clean and correct. I'd approve this part of the implementation. 👍
+
+A few things worth noting:
+
+- `findMany()` retrieves all matching classes.
+    
+- `gte: new Date()` excludes classes that have already started.
+    
+- `orderBy: { startTime: "asc" }` sorts them chronologically.
+    
+- `<ul>` and `<li>` give the list proper HTML semantics.
+    
+- `key={c.id}` gives React a stable key for each item.
+    
+
+One small detail we'll address later: `toLocaleString()` currently depends on the server's timezone. We'll make class times display consistently in the studio's timezone.
+
+## **Next: Available spots**
+
+Before changing the query, let's understand what we need.
+
+Imagine a Pilates class:
+
+**Pilates — Wednesday, 9:30 AM**
+
+Class capacity
+
+**10 people**
+
+Active bookings
+
+**7 people**
+
+**Available spots**
+
+# **3**
+
+The formula is:
+
+\[ \text{Available spots} = \text{Capacity} - \text{Active bookings} \]
+
+I want you to reason about the Prisma side first.
+
+**Three questions:**
+
+1. In your Prisma schema, `Class` has a relationship with `Booking`. What is the name of that relationship field?
+    
+2. Prisma has a feature that counts related records without retrieving every booking. Do you remember its name?
+    
+3. Which booking statuses should count as occupying a seat?
+    
+
+Let's solve these before writing the code.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+1.
+bookings     Booking[]
+2.
+_count 
+3.
+booked/attended/noshow
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Excellent! All three answers are correct. Let's review the reasoning.
+
+### **1. Relationship**
+
+```
+bookings Booking[]
+```
+
+Correct. This tells Prisma that one `Class` can have multiple `Booking` records.
+
+### **2. Counting related records**
+
+Correct: `_count`.
+
+Prisma lets us count related records without loading every booking into JavaScript memory.
+
+### **3. Which statuses occupy a seat?**
+
+Your answer:
+
+- `BOOKED`
+    
+    Correct
+    
+- `ATTENDED`
+    
+    Correct
+    
+- `NO_SHOW`
+    
+    Correct
+    
+
+There's one important distinction to understand:
+
+For a class that is still upcoming, only `BOOKED` should normally occupy a seat.
+
+`ATTENDED` and `NO_SHOW` are outcomes of a class that has already taken place. They should not normally occur on an upcoming class.
+
+So we'll use these statuses as the definition of an active booking for the general booking-capacity calculation, while keeping the class lifecycle in mind.
+
+### **Your next challenge**
+
+We need to modify your existing `findMany()` query.
+
+Prisma supports counting relations through `_count` and `select`.
+
+Can you figure out where this belongs?
+
+```
+_count: {
+  select: {
+    bookings: true
+  }
+}
+```
+
+**Question:** Should `_count` go inside `select` at the top level of `findMany()`, or inside each class's `select`?
+
+Think about the difference between selecting class fields and counting its related records.
+
+
+
+
+
+
+
+
+
+
+
+
+
+give me the answer
+
+
+
+
+
+
+
+
+
+
+
+
+
+The answer is: **inside the top-level** `select` **of** `findMany()`, alongside the class fields you want to retrieve.
+
+Here's the updated query:
+
+```
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+  const upcomingClasses = await prisma.class.findMany({
+    where: {
+      startTime: { gte: new Date() },
+    },
+    orderBy: {
+      startTime: "asc",
+    },
+    select: {
+      id: true,
+      title: true,
+      startTime: true,
+      capacity: true,
+      _count: {
+        select: {
+          bookings: {
+            where: {
+              status: {
+                in: ["BOOKED", "ATTENDED", "NO_SHOW"],
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return (
+    <div className="min-h-screen flex justify-center items-center">
+      <ul>
+        {upcomingClasses.map((c) => {
+          const activeBookings = c._count.bookings;
+          const availableSpots = c.capacity - activeBookings;
+
+          return (
+            <li key={c.id}>
+              {c.title}: {c.startTime.toLocaleString()}
+              <p>
+                Available spots: {availableSpots}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+```
+
+### **Understand the structure**
+
+Think of `select` as telling Prisma which information you want from each class.
+
+**Each class**
+
+Class fields
+
+- `id`
+    
+- `title`
+    
+- `startTime`
+    
+- `capacity`
+    
+
+`_count`
+
+- Count related bookings
+    
+- Only bookings with the selected statuses
+    
+
+The important part is:
+
+```
+_count: {
+  select: {
+    bookings: {
+      where: {
+        status: {
+          in: ["BOOKED", "ATTENDED", "NO_SHOW"],
+        },
+      },
+    },
+  },
+},
+```
+
+Notice that `_count` is not counting every booking. It applies a filter to the related bookings.
+
+**One important business-rule detail:** This follows your proposed status definition. Later, we'll ensure that attendance statuses cannot be assigned to future classes and that booking operations cannot exceed capacity under concurrent requests.
+
+For now, run this and tell me whether TypeScript accepts it and whether the available spots look correct.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+this is the page content: (
+
+- Vinyasa Yoga: 11/24/2026, 6:00:00 PM
+    
+    Available spots: 15
+    
+- Pilates: 11/25/2026, 9:30:00 AM
+    
+    Available spots: 10
+    
+- HIIT Fitness: 11/26/2026, 6:00:00 PM
+    
+    Available spots: 12
+    
+- Morning Yoga: 11/28/2026, 9:00:00 AM
+    
+    Available spots: 15
+    
+
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Excellent!
+
+Working correctly
+
+Your `/schedule` page is now successfully displaying:
+
+1. Upcoming classes, ordered by date.
+    
+2. Each class's capacity.
+    
+3. The number of available spots, calculated using:
+    
+
+\[ \text{Available Spots} = \text{Capacity} - \text{Active Bookings} \]
+
+### **Let's verify the results**
+
+|Class|Capacity|Active bookings|Available|
+|---|---|---|---|
+|Vinyasa Yoga|15|0|15|
+|Pilates|10|0|10|
+|HIIT Fitness|12|0|12|
+|Morning Yoga|15|0|15|
+
+The active booking counts are inferred from the displayed results, assuming your calculation is correct.
+
+### **One important business-rule detail**
+
+Your current code counts these statuses:
+
+```
+["BOOKED", "ATTENDED", "NO_SHOW"]
+```
+
+But because this page displays _upcoming classes_, normally only `BOOKED` should occupy a spot. `ATTENDED` and `NO_SHOW` represent outcomes after a class takes place.
+
+I'd recommend changing the filter to:
+
+```
+status: "BOOKED"
+```
+
+This makes the capacity calculation match the lifecycle of upcoming classes.
+
+**Next step:** We should add a simple class card UI showing the class name, date, instructor, and available spots. That will move us from verifying database queries toward building the actual client-facing schedule.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ok done
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Perfect. Let's consider the available-spots calculation complete.
+
+**Next milestone: Improve the schedule UI.**
+
+We'll build it incrementally:
+
+1. Display each class as a card.
+    
+2. Show its title, date, time, instructor, and available spots.
+    
+3. Add a clear visual distinction when a class is full.
+    
+
+We'll keep the current database query and focus on the presentation first.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ok
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Great. Let's start with the first small design decision.
+
+Before writing JSX or Tailwind classes, we'll define the structure of one class card.
+
+**Imagine a client opening the schedule page.** What information should they notice first?
+
+My suggestion is:
+
+Yoga
+
+2 spots left
+
+**Vinyasa Yoga**
+
+Tuesday, November 24
+
+6:00 PM – 7:00 PM
+
+Instructor name
+
+13 / 15 spots filled
+
+Available
+
+**Book a spot**
+
+This is a structural example, not our final design.
+
+**Your first task:** Let's inspect your `Class` Prisma model. Does it already have an `instructor` relation, or only an `instructorId` field?
+
+That determines how we'll retrieve the instructor's name.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+yes class have instructor relation
+
+
+
+
+
+
+
+
+
+
+
+
+Perfect. That means Prisma can retrieve the instructor's information through the `instructor` relation without making a separate database query.
+
+### **Next small step: Retrieve the instructor's name**
+
+Currently, your query selects these class fields:
+
+- `id`
+    
+- `title`
+    
+- `startTime`
+    
+- `capacity`
+    
+- `_count`
+    
+
+We want to add the instructor's name to that selection.
+
+The important concept is **nested** `select`: because `instructor` is a related model, we select its fields inside its own `select`.
+
+Your task: add this structure inside your existing top-level `select`:
+
+```
+instructor: {
+  select: {
+    // Which field do we need?
+  },
+},
+```
+
+Which field should you select to display the instructor's name?
+
+Don't change anything else yet.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+instructor: {
+        select: {
+            name: true
+        }
+      },
+      
+      
+      
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Exactly right!
+
+Correct
+
+```
+instructor: {
+  select: {
+    name: true,
+  },
+},
+```
+
+**Why does this work?**
+
+- `instructor` accesses the related model.
+    
+- Its nested `select` tells Prisma which instructor fields to retrieve.
+    
+- `name: true` retrieves only the instructor's name, rather than the entire instructor record.
+    
+
+### **Your next task**
+
+Update your query, then inside your `.map()` callback, try to display:
+
+```
+{c.instructor.name}
+```
+
+Run the page and check whether the instructor's name appears for each class.
+
+Don't change the card design yet. First, let's make sure the data is correct.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+this is the page content: (
+
+- Vinyasa Yoga: 11/24/2026, 6:00:00 PM
+    
+    Available spots: 15
+    
+    Instructor: Maya
+    
+- Pilates: 11/25/2026, 9:30:00 AM
+    
+    Available spots: 10
+    
+    Instructor: Liam
+    
+- HIIT Fitness: 11/26/2026, 6:00:00 PM
+    
+    Available spots: 12
+    
+    Instructor: Noor
+    
+- Morning Yoga: 11/28/2026, 9:00:00 AM
+    
+    Available spots: 15
+    
+    Instructor: Maya
+    
+
+)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Excellent!
+
+Data retrieval complete
+
+Everything we need is now coming from the database:
+
+- Class title
+    
+- Class date and time
+    
+- Class capacity and available spots
+    
+- Instructor's name
+    
+
+Your Prisma query is doing its job. We can move on to the UI.
+
+### **Step 1: Build the structure of a class card**
+
+Before adding colors, shadows, or decorative details, let's focus on the HTML structure.
+
+This follows an important principle from _Refactoring UI_: start with the actual feature, not the overall page layout.
+
+For each class, we'll use an `<article>` containing:
+
+1. Class title
+    
+2. Date and time
+    
+3. Instructor
+    
+4. Available spots
+    
+5. Booking button (we'll implement its functionality later)
+    
+
+**Your task:** Modify the JSX inside your existing `.map()` callback.
+
+Replace the simple `<li>` with an `<article>` and organize the information into meaningful sections.
+
+Don't worry about Tailwind styling yet. I want to review your HTML structure first.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+using article instead of li or inside it ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Use `<article>` **instead of** `<li>`, but keep the `<article>` inside the `<li>`.
+
+Why?
+
+- `<ul>` represents a list of items.
+    
+- `<li>` represents each item in that list.
+    
+- `<article>` represents a self-contained piece of content — in our case, one class card.
+    
+
+The structure should be:
+
+```
+<ul>
+  {upcomingClasses.map((c) => (
+    <li key={c.id}>
+      <article>
+        {/* Class information goes here */}
+      </article>
+    </li>
+  ))}
+</ul>
+```
+
+Think of it this way: `<ul>` is the container, `<li>` is the list item, and `<article>` is the actual card.
+
+Now build the content inside `<article>`. We'll review it before adding Tailwind styling.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+why this structure ? 
+
+remember: when you take a decision like this tell my why
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good point. And I want to make this a rule throughout Bloom Wellness: **I won't just tell you what to write; I'll explain why we're making each technical decision.**
+
+Let's understand this particular structure.
+
+## **1. We have three different semantic responsibilities**
+
+Consider this HTML:
+
+```
+<ul>
+  <li>
+    <article>
+      {/* Class information */}
+    </article>
+  </li>
+</ul>
+```
+
+Each element has a different responsibility.
+
+`<ul>` **— Unordered list**
+
+Tells the browser that we're presenting a collection of related items: upcoming classes.
+
+`<li>` **— List item**
+
+Represents one individual item in that collection: one class.
+
+`<article>` **— Independent content**
+
+Represents the actual class information, which forms one self-contained piece of content.
+
+## **2. Why not use** `<article>` **directly inside** `<ul>`**?**
+
+Because HTML has structural rules.
+
+A `<ul>` expects `<li>` elements as its direct children. An `<article>` isn't a valid direct child of `<ul>`.
+
+This is why we nest the elements.
+
+## **3. Why not use** `<article>` **alone?**
+
+We actually could!
+
+For example:
+
+```
+<div>
+  {upcomingClasses.map((c) => (
+    <article key={c.id}>
+      {/* Class information */}
+    </article>
+  ))}
+</div>
+```
+
+This is also valid HTML.
+
+The distinction is:
+
+- Use `<ul>` and `<li>` when you want to represent a collection as a list.
+    
+- Use `<article>` when each item is independently meaningful content.
+    
+- Combining them gives us both semantics.
+    
+
+For Bloom Wellness, I prefer the combined structure because the schedule is fundamentally a list of available classes.
+
+## **4. One more important principle**
+
+Semantic HTML isn't just about making the code look organized.
+
+It helps:
+
+- Screen readers understand the page structure.
+    
+- Browsers interpret the content correctly.
+    
+- Other developers understand the purpose of each element.
+    
+- Search engines understand the content where relevant.
+    
+
+This is an example of choosing HTML based on meaning rather than appearance.
+
+**Let's continue:** Build the content inside `<article>` using semantic HTML where appropriate. I'll review both your structure and your reasoning before we add Tailwind.
+
+And I'll keep explaining the _why_ behind decisions as we go.
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { prisma } from "@/lib/prisma";
+
+export default async function Schedule() {
+  const upcomingClasses = await prisma.class.findMany({
+    where: {
+      startTime: { gte: new Date() },
+    },
+    orderBy: {
+      startTime: "asc",
+    },
+    select: {
+      id: true,
+      title: true,
+      startTime: true,
+      capacity: true,
+      instructor: {
+        select: {
+            name: true
+        }
+      },
+      _count: {
+        select: {
+          bookings: {
+            where: {
+              status: {
+                in: ["BOOKED"],
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return (
+    <div className="border border-red-700 w-full mx-auto max-w-275 px-4 py-8">
+      <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        {upcomingClasses.map((c) => {
+          const activeBookings = c._count.bookings;
+          const availableSpots = c.capacity - activeBookings;
+
+          return (
+            <li 
+                key={c.id}
+                className="
+                border rounded-lg
+                px-2 py-4"
+            >
+              <article>
+                {/* this paragraph should show yoga or fitness or pilates but how I do it ? */}
+                <p>Yoga</p>
+                {/* the spots left should be at the right corner, I try "flex self-end" but didn't work */}
+                <p className="">{availableSpots} spots left</p>
+                <h3>{c.title}</h3>
+                {/* here should be the date then the time of the course but I can't do it */}
+                <p>{c.instructor.name}</p>
+                <p>{activeBookings}/{c.capacity} spots filled</p>
+                {/* Available should be showed when (availableSpots > 0) as I think, otherwise show for example: filled or completed */}
+                <p>Available</p>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Your structure is good. More importantly, you've started separating **data retrieval**, **calculation**, and **presentation**:
+
+- Prisma retrieves the class data you need.
+    
+- JavaScript calculates `activeBookings` and `availableSpots`.
+    
+- JSX decides how each class is displayed.
+    
+
+Let's solve your four questions one by one, and I'll explain the reasoning behind each decision.
+
+## **1. How do I show Yoga, Pilates, or Fitness?**
+
+First, notice something: `c.title` already contains the class name, but the category is a different piece of information.
+
+For example:
+
+|Class title|Category|
+|---|---|
+|Vinyasa Yoga|Yoga|
+|Morning Yoga|Yoga|
+|Pilates|Pilates|
+|HIIT Fitness|Fitness|
+
+You shouldn't try to infer the category from the title in your JSX. That's fragile: what happens if Sarah names a class "Morning Flow" instead of "Morning Yoga"?
+
+**The better solution is to store the category in your database.**
+
+For now, don't change your code yet. Think about this question: should `category` be a string field on the `Class` model, or should it be a separate `Category` model with a relation to `Class`?
+
+For this MVP, I'd lean toward a string field represented by a TypeScript/Prisma enum. It gives us a controlled set of categories without introducing an extra table and relation that we don't currently need.
+
+## **2. How do I position the spots left in the right corner?**
+
+Your instinct to use `self-end` makes sense, but there's a missing piece: `self-end` **works on an element inside a flex or grid container.**
+
+At the moment, your `<article>` isn't a flex container.
+
+Wrap the category and spots in a `<div>`:
+
+```
+<div className="flex items-center justify-between">
+  <p>Yoga</p>
+  <p>{availableSpots} spots left</p>
+</div>
+```
+
+Why these classes?
+
+- `flex`: puts the two elements on the same row.
+    
+- `items-center`: vertically aligns them.
+    
+- `justify-between`: pushes the first element to the left and the second to the right.
+    
+
+This is a common pattern for card headers.
+
+## **3. How do I display the date and time separately?**
+
+Your `startTime` is a JavaScript `Date` object. You can format it using `Intl.DateTimeFormat`.
+
+For example:
+
+```
+const classDate = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "Africa/Cairo",
+}).format(c.startTime);
+
+const classTime = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Africa/Cairo",
+}).format(c.startTime);
+```
+
+Then display them:
+
+```
+<p>{classDate}</p>
+<p>{classTime}</p>
+```
+
+**Why use** `Intl.DateTimeFormat` **instead of just** `toLocaleString()`**?**
+
+Because you control exactly how the date and time appear. You can also specify the timezone.
+
+I used `Africa/Cairo` because we've previously encountered the difference between Egypt's local time and UTC in your seed data. This assumes Bloom Wellness operates on Egypt time; if the studio is elsewhere, use its actual timezone.
+
+## **4. How do I display Available, Full, or Completed?**
+
+Your logic is almost correct.
+
+For the schedule page, you currently retrieve only upcoming classes:
+
+```
+startTime: { gte: new Date() },
+```
+
+That means completed classes are excluded from this page.
+
+So, for now, you only need two possible states:
+
+```
+<p>
+  {availableSpots > 0 ? "Available" : "Full"}
+</p>
+```
+
+Why?
+
+- `availableSpots > 0`: clients can still book.
+    
+- `availableSpots === 0`: the class has reached capacity.
+    
+
+A completed class is a different concept. It depends on time, not capacity. We can introduce that state later when we build booking history or class management.
+
+## **Your next implementation step**
+
+Here's how I'd like you to organize the JSX inside your `<article>`:
+
+Yoga
+
+5 spots left
+
+**Vinyasa Yoga**
+
+Tue, Nov 24
+
+6:00 PM
+
+Maya
+
+10/15 spots filled
+
+Available
+
+**Book Class**
+
+Illustrative card layout — not yet your finished implementation.
+
+Notice the hierarchy: title first, supporting information underneath, and availability/action at the bottom.
+
+This follows an important principle from _Refactoring UI_: visual hierarchy should make the most important information easiest to notice.
+
+**Your task:** First, add the `category` field to your Prisma model and make the category available in your query. Then implement the card header and date/time formatting. Send me your updated code, and we'll review it before moving on to the remaining styling.
+
+One design decision to keep in mind: we'll use a small category badge rather than a large heading because the class title is the primary information, while the category is secondary.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+This is a good improvement. You've moved from a plain list of text to a structured class card, and you're using the right tools for the job: semantic HTML, Tailwind Flexbox, `Intl.DateTimeFormat`, and Lucide icons.
+
+I'd consider this a good first implementation. Before adding more styling, let's review a few details as if this were a code review.
+
+## **1. What you did well**
+
+- `main > ul > li > article`: meaningful HTML structure for a collection of independent class cards.
+    
+- `flex flex-col gap-4`: gives the card a consistent vertical layout without manually adding margins to every element.
+    
+- `justify-between`: correctly positions the category and available spots at opposite ends.
+    
+- `Intl.DateTimeFormat`: separates date and time and explicitly specifies the studio timezone.
+    
+- **Conditional rendering**: correctly distinguishes available classes from full ones.
+    
+- **Prisma** `select`: retrieves only the fields needed by this page instead of fetching every field.
+    
+
+One small detail: `in: ["BOOKED"]` is equivalent to `equals: "BOOKED"`. Since you're checking just one status, I'd use:
+
+```
+where: {
+  status: "BOOKED",
+},
+```
+
+It's simpler and communicates your intention more directly.
+
+## **2. A few improvements worth making**
+
+### **A. Don't hardcode the category**
+
+You're still displaying:
+
+```
+<p>Yoga</p>
+```
+
+We need a category field in the database, as we discussed.
+
+I'd use a Prisma enum because we currently have a small, controlled set of categories:
+
+```
+enum ClassCategory {
+  YOGA
+  PILATES
+  FITNESS
+}
+```
+
+Then add it to your `Class` model:
+
+```
+category ClassCategory
+```
+
+**Why an enum?** We don't want accidental values such as `"yoga"`, `"Yoga"`, `"YOGA"`, and `"yogaa"` representing the same category. An enum gives us a consistent set of allowed values.
+
+After that, add `category: true` to your Prisma `select` and display the value:
+
+```
+<p>{c.category}</p>
+```
+
+We can later transform `YOGA` into the more user-friendly `Yoga` using a small formatting function.
+
+Remember to update your seed data as well.
+
+### **B. Improve icon alignment**
+
+Your current code:
+
+```
+<div className="flex gap-1">
+  <Calendar />
+  <p>{classDate}</p>
+</div>
+```
+
+Works, but the icon and text might not align perfectly.
+
+I'd use:
+
+```
+<div className="flex items-center gap-2">
+  <Calendar size={18} className="text-slate-500" />
+  <p>{classDate}</p>
+</div>
+```
+
+Why?
+
+- `items-center`: aligns the icon and text vertically.
+    
+- `gap-2`: gives them breathing room.
+    
+- `size={18}`: makes the icon slightly smaller than the default.
+    
+- `text-slate-500`: makes the icon secondary to the text.
+    
+
+Also, `Clock` is a more conventional icon for class time than `Watch`. You can import it from Lucide:
+
+```
+import { UserRound, Calendar, Clock } from "lucide-react";
+```
+
+### **C. Make the full state visually consistent**
+
+Currently, `Available` has a green badge, but `Full` has no styling.
+
+I'd make the two states visually distinct:
+
+```
+{availableSpots > 0 ? (
+  <p className="rounded-full bg-green-100 px-2 py-1 text-sm text-green-700">
+    Available
+  </p>
+) : (
+  <p className="rounded-full bg-red-100 px-2 py-1 text-sm text-red-700">
+    Full
+  </p>
+)}
+```
+
+The reasoning is simple: users should be able to recognize availability quickly without having to read every detail.
+
+## **3. One important detail: your booking button**
+
+At the moment:
+
+```
+<button>Book Class</button>
+```
+
+It's only visual. That's fine at this stage.
+
+But when we implement it, the button must not simply decrease `availableSpots` in the browser.
+
+The server must verify:
+
+1. The user is authenticated.
+    
+2. The user has an active subscription or an available credit.
+    
+3. The class has not reached capacity.
+    
+4. The user doesn't already have an active booking.
+    
+
+And the capacity check and booking creation must be handled safely against concurrent requests.
+
+Why? Imagine two clients trying to book the last available spot at exactly the same time. A browser-side check could allow both bookings.
+
+We'll address this when we implement the booking functionality.
+
+## **4. My suggested next step: improve the visual hierarchy**
+
+Before adding more components, let's improve the visual hierarchy of the card.
+
+Your current card gives almost every piece of information similar visual weight. But the user should notice information in this order:
+
+1. Class title — most important.
+    
+2. Date and time — when the class happens.
+    
+3. Availability — whether they can book.
+    
+4. Instructor — supporting information.
+    
+5. Category — useful classification.
+    
+
+This is an application of the visual hierarchy principles in _Refactoring UI_.
+
+Yoga
+
+5 spots left
+
+# **Vinyasa Yoga**
+
+Tue, Nov 24
+
+6:00 PM
+
+Maya
+
+10 / 15 spots filled
+
+Available
+
+**Book Class**
+
+Notice that the date and time are on the same row here. That's a design choice to save vertical space because both pieces of information describe _when_ the class happens.
+
+**Your next task:** First implement the category field in Prisma and update the seed data. Then try improving the typography and spacing yourself.
+
+Send me the updated version, and we'll review the visual design before moving to the booking functionality.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+give me the solution for the category task
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Let's implement the category feature from the database all the way to the UI.
+
+We'll use a **Prisma enum** because Bloom Wellness currently has a fixed set of categories: Yoga, Pilates, and Fitness. An enum prevents inconsistent values and makes the category type-safe in TypeScript.
+
+## **Step 1: Update your Prisma schema**
+
+In `prisma/schema.prisma`, add this enum outside your models:
+
+```
+enum ClassCategory {
+  YOGA
+  PILATES
+  FITNESS
+}
+```
+
+Then add the `category` field to your existing `Class` model:
+
+```
+model Class {
+  // Keep your existing fields and relations
+
+  category ClassCategory
+}
+```
+
+Don't replace your existing model. Just add the new field.
+
+**Why** `ClassCategory` **instead of** `String`**?**
+
+With a regular string, someone could accidentally save `"yogaa"` or `"Yoga"` instead of `"YOGA"`. The enum restricts the database values to the three defined categories.
+
+## **Step 2: Create and apply a migration**
+
+Run:
+
+```
+npx prisma migrate dev --name add_class_category
+```
+
+Then regenerate Prisma Client if your workflow requires it:
+
+```
+npx prisma generate
+```
+
+**Important:** Because `category` is required, existing database records need a value. If you already have classes in your database, the migration may fail because PostgreSQL cannot automatically determine their category.
+
+For this development database, you can temporarily give the field a default:
+
+```
+category ClassCategory @default(YOGA)
+```
+
+Run the migration, update the existing records to their correct categories, and then remove the default and create another migration.
+
+This avoids permanently assigning every new class to Yoga by accident.
+
+## **Step 3: Update your seed data**
+
+Find where you create or upsert your classes in `prisma/seed.ts`.
+
+Add the appropriate category to each class:
+
+```
+const classes = [
+  {
+    title: "Vinyasa Yoga",
+    category: "YOGA",
+    // Keep your other existing fields
+  },
+  {
+    title: "Pilates",
+    category: "PILATES",
+    // Keep your other existing fields
+  },
+  {
+    title: "HIIT Fitness",
+    category: "FITNESS",
+    // Keep your other existing fields
+  },
+  {
+    title: "Morning Yoga",
+    category: "YOGA",
+    // Keep your other existing fields
+  },
+];
+```
+
+These values match the Prisma enum exactly.
+
+If your seed uses `upsert`, make sure `category` is included in both `create` and `update`, so rerunning the seed updates existing records too.
+
+## **Step 4: Retrieve the category in your schedule query**
+
+Add one field to your existing Prisma `select`:
+
+```
+select: {
+  id: true,
+  title: true,
+  category: true, // New field
+  startTime: true,
+  capacity: true,
+  // Keep the rest of your selection
+},
+```
+
+Prisma now knows that `c.category` is a `ClassCategory` value.
+
+## **Step 5: Display the category**
+
+Replace:
+
+```
+<p className="bg-green-200 px-2 rounded-full text-green-700">
+  Yoga
+</p>
+```
+
+With:
+
+```
+<p className="bg-green-100 px-2 py-1 rounded-full text-green-700 text-sm">
+  {c.category.charAt(0) + c.category.slice(1).toLowerCase()}
+</p>
+```
+
+This transforms:
+
+|Database value|Displayed value|
+|---|---|
+|`YOGA`|Yoga|
+|`PILATES`|Pilates|
+|`FITNESS`|Fitness|
+
+We store consistent uppercase enum values in the database, but display human-friendly labels in the UI.
+
+## **Final flow**
+
+**Prisma enum**
+
+YOGA · PILATES · FITNESS
+
+**PostgreSQL**
+
+Stores the category for each class
+
+**Prisma query**
+
+Selects category along with other class fields
+
+**Class card**
+
+Yoga
+
+Pilates
+
+Fitness
+
+**One architectural point:** We're keeping the category directly on `Class`, rather than creating a separate `Category` table. That's intentional: categories currently have no independent data, behavior, or management requirements. A separate model would introduce an additional relation without giving us meaningful benefits yet.
+
+Once you've applied the migration and updated your seed, rerun it and check that the four classes display their correct categories.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+category: c.category,
+
+Type 'string' is not assignable to type 'ClassCategory'.
+Class.ts(340, 3): The expected type comes from property 'category' which is declared here on type '(Without<ClassCreateInput, ClassUncheckedCreateInput> & ClassUncheckedCreateInput) | (Without<...> & ClassCreateInput)'
+
+
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
+
+// Same numbers JavaScript's getDay() uses, but readable
+const WEEKDAY = {
+  SUNDAY: 0,
+  MONDAY: 1,
+  TUESDAY: 2,
+  WEDNESDAY: 3,
+  THURSDAY: 4,
+  FRIDAY: 5,
+  SATURDAY: 6,
+} as const;
+
+// Returns a Date 1-7 days from now, on the given weekday, at hour:minute
+function nextWeekday(weekday: number, hour: number, minute = 0): Date {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0); // zero seconds/ms so re-runs produce identical values
+  const daysAhead = ((weekday - date.getDay() + 6) % 7) + 1;
+  date.setDate(date.getDate() + daysAhead);
+  return date;
+}
+
+async function main() {
+  // 1. Users (hash once, reuse for everyone)
+  const hashedPassword = await bcrypt.hash("password123", 10);
+
+  async function upsertUser(
+    name: string,
+    email: string,
+    role: "ADMIN" | "INSTRUCTOR" | "CLIENT",
+  ) {
+    return prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { name, email, hashedPassword, role },
+    });
+  }
+
+  await upsertUser("Sarah", "sarah@bloom.test", "ADMIN");
+  const maya = await upsertUser("Maya", "maya@bloom.test", "INSTRUCTOR");
+  const liam = await upsertUser("Liam", "liam@bloom.test", "INSTRUCTOR");
+  const noor = await upsertUser("Noor", "noor@bloom.test", "INSTRUCTOR");
+  await upsertUser("Test Client", "client@bloom.test", "CLIENT");
+
+  // 2. Packages (prices are placeholders)
+  await prisma.package.upsert({
+    where: { name: "5-Class Pack" },
+    update: {},
+    create: {
+      name: "5-Class Pack",
+      type: "CLASS_PACK",
+      price: "90.00",
+      classCount: 5,
+    },
+  });
+
+  await prisma.package.upsert({
+    where: { name: "Monthly Unlimited" },
+    update: {},
+    create: {
+      name: "Monthly Unlimited",
+      type: "UNLIMITED_SUBSCRIPTION",
+      price: "150.00",
+    },
+  });
+
+  // 3. Classes
+  // Remove past classes nobody booked. Past classes WITH bookings are kept as history.
+  await prisma.class.deleteMany({
+    where: {
+      startTime: { lt: new Date() },
+      bookings: { none: {} },
+    },
+  });
+
+  const classes = [
+    {
+      title: "Vinyasa Yoga",
+      category: "YOGA",
+      weekday: WEEKDAY.TUESDAY,
+      hour: 18,
+      minute: 0,
+      capacity: 15,
+      instructorId: maya.id,
+      
+    },
+    {
+      title: "Pilates",
+      category: "PILATES",
+      weekday: WEEKDAY.WEDNESDAY,
+      hour: 9,
+      minute: 30,
+      capacity: 10,
+      instructorId: liam.id,
+      
+    },
+    {
+      title: "HIIT Fitness",
+      category: "FITNESS",
+      weekday: WEEKDAY.THURSDAY,
+      hour: 18,
+      minute: 0,
+      capacity: 12,
+      instructorId: noor.id,
+    },
+    {
+      title: "Morning Yoga",
+      category: "YOGA",
+      weekday: WEEKDAY.SATURDAY,
+      hour: 9,
+      minute: 0,
+      capacity: 15,
+      instructorId: maya.id,
+    },
+  ];
+
+  for (const c of classes) {
+    const startTime = nextWeekday(c.weekday, c.hour, c.minute);
+    await prisma.class.upsert({
+      where: { title_startTime: { title: c.title, startTime } },
+      update: {},
+      create: {
+        title: c.title,
+        category: c.category,
+        description: `${c.title} at Bloom Wellness Studio`,
+        startTime,
+        durationMins: 60,
+        capacity: c.capacity,
+        instructorId: c.instructorId,
+      },
+    });
+  }
+
+  console.log("Seed complete");
+
+  const c = await prisma.class.findFirst({ where: { title: "Morning Yoga" } });
+  console.log(c?.startTime.toISOString()); // the real UTC value
+  console.log(c?.startTime.toString()); // the same moment in your local time
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  The problem is **TypeScript's type widening**, not Prisma itself.
+
+Let's understand why it's happening and fix it properly.
+
+## **1. Why does this happen?**
+
+Look at your `classes` array:
+
+```
+const classes = [
+  {
+    title: "Vinyasa Yoga",
+    category: "YOGA",
+    // ...
+  },
+  {
+    title: "Pilates",
+    category: "PILATES",
+    // ...
+  },
+];
+```
+
+You might expect TypeScript to infer:
+
+```
+category: "YOGA" | "PILATES" | "FITNESS"
+```
+
+But because this is a mutable array of objects, TypeScript widens the type to:
+
+```
+category: string
+```
+
+Now look at your Prisma schema. You probably have something like:
+
+```
+enum ClassCategory {
+  YOGA
+  PILATES
+  FITNESS
+}
+```
+
+Prisma expects `ClassCategory`, not any arbitrary string.
+
+That's why you get:
+
+```
+Type 'string' is not assignable to type 'ClassCategory'.
+```
+
+## **2. The recommended solution:** `satisfies`
+
+First, import the enum from your generated Prisma client:
+
+```
+import { ClassCategory } from "../generated/prisma/client";
+```
+
+Then modify your array:
+
+```
+const classes = [
+  {
+    title: "Vinyasa Yoga",
+    category: "YOGA",
+    weekday: WEEKDAY.TUESDAY,
+    hour: 18,
+    minute: 0,
+    capacity: 15,
+    instructorId: maya.id,
+  },
+  {
+    title: "Pilates",
+    category: "PILATES",
+    weekday: WEEKDAY.WEDNESDAY,
+    hour: 9,
+    minute: 30,
+    capacity: 10,
+    instructorId: liam.id,
+  },
+  {
+    title: "HIIT Fitness",
+    category: "FITNESS",
+    weekday: WEEKDAY.THURSDAY,
+    hour: 18,
+    minute: 0,
+    capacity: 12,
+    instructorId: noor.id,
+  },
+  {
+    title: "Morning Yoga",
+    category: "YOGA",
+    weekday: WEEKDAY.SATURDAY,
+    hour: 9,
+    minute: 0,
+    capacity: 15,
+    instructorId: maya.id,
+  },
+] satisfies {
+  title: string;
+  category: ClassCategory;
+  weekday: number;
+  hour: number;
+  minute: number;
+  capacity: number;
+  instructorId: string;
+}[];
+```
+
+You don't need to change anything in your `upsert`:
+
+```
+create: {
+  title: c.title,
+  category: c.category,
+  // ...
+}
+```
+
+It should now work.
+
+## **3. Why** `satisfies` **instead of** `as`**?**
+
+This is an important TypeScript distinction.
+
+|Approach|What it does|
+|---|---|
+|`as ClassCategory`|Tells TypeScript to treat a value as that type.|
+|`: ClassCategory`|Explicitly declares the variable's type.|
+|`satisfies ClassCategory`|Checks that a value conforms to the type while preserving its inferred type.|
+
+The `satisfies` operator is particularly useful when working with configuration objects, seed data, and collections of structured objects.
+
+**My recommendation:** Use `satisfies` here. It validates your seed data against Prisma's enum type without unnecessarily overriding TypeScript's inference.
+
+One additional benefit: if you accidentally write `"BOXING"` as a category, TypeScript will immediately flag it instead of allowing an invalid value to reach Prisma.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+but role works and it's enum also ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Good observation! And this question gets to an important TypeScript concept: **Contextual Typing vs. Type Inference.**
+
+Let's compare the two cases in your code.
+
+## **1. Why** `role` **works**
+
+Look at your function:
+
+```
+async function upsertUser(
+  name: string,
+  email: string,
+  role: "ADMIN" | "INSTRUCTOR" | "CLIENT",
+) {
+  return prisma.user.upsert({
+    where: { email },
+    update: {},
+    create: { name, email, hashedPassword, role },
+  });
+}
+```
+
+Notice that you explicitly declared the type of `role`:
+
+```
+role: "ADMIN" | "INSTRUCTOR" | "CLIENT"
+```
+
+Therefore, TypeScript already knows that `role` can only be one of these three literal values.
+
+It doesn't widen to `string`.
+
+## **2. Why** `category` **doesn't work**
+
+Now look at your array:
+
+```
+const classes = [
+  {
+    title: "Vinyasa Yoga",
+    category: "YOGA",
+  },
+  {
+    title: "Pilates",
+    category: "PILATES",
+  },
+];
+```
+
+Here, you haven't explicitly declared a type for `classes`.
+
+TypeScript infers its type from the values you provide.
+
+Because the array is mutable, TypeScript widens the category values:
+
+```
+// Simplified inferred type
+{
+  title: string;
+  category: string;
+}[]
+```
+
+Consequently, when you pass `c.category` to Prisma, Prisma rejects it.
+
+## **3. The fundamental difference**
+
+**Role: Explicit type annotation**
+
+Narrow type preserved
+
+```
+role: "ADMIN" | "INSTRUCTOR" | "CLIENT"
+```
+
+**Category: Inferred type**
+
+Widened to string
+
+```
+category: "YOGA"
+```
+
+In a mutable object array, this is inferred as string.
+
+## **4. Can we fix category the same way as role?**
+
+Absolutely!
+
+You could define the type explicitly:
+
+```
+type ClassSeed = {
+  title: string;
+  category: "YOGA" | "PILATES" | "FITNESS";
+  weekday: number;
+  hour: number;
+  minute: number;
+  capacity: number;
+  instructorId: string;
+};
+
+const classes: ClassSeed[] = [
+  // Your existing objects
+];
+```
+
+Or use the Prisma-generated enum:
+
+```
+import { ClassCategory } from "../generated/prisma/client";
+
+type ClassSeed = {
+  title: string;
+  category: ClassCategory;
+  // Other properties
+};
+```
+
+Both approaches work.
+
+**One important takeaway to remember:**
+
+TypeScript doesn't always infer the narrowest possible type.
+
+- Explicit annotations can preserve narrow types.
+    
+- Mutable objects and arrays often cause literal types to widen.
+    
+- `satisfies` lets you validate an object's structure without replacing its inferred type.
+    
+
+This is called **literal type widening**, and understanding it will help you a lot when working with TypeScript and Prisma.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
