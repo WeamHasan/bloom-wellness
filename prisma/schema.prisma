@@ -4,8 +4,9 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -24,11 +25,17 @@ enum BookingStatus {
   NO_SHOW
   CANCELLED_IN_TIME
   CANCELLED_LATE
+  CANCELLED_BY_STUDIO
 }
 
 enum PackageType {
   CLASS_PACK
   UNLIMITED_SUBSCRIPTION
+}
+
+enum CreditReplacementReason {
+  TIMELY_CANCELLATION
+  STUDIO_CANCELLATION
 }
 
 enum ClassCategory {
@@ -62,6 +69,7 @@ model Class {
   durationMins Int
   capacity     Int
   createdAt    DateTime      @default(now())
+  cancelledAt  DateTime?
 
   // Relations
   instructorId String
@@ -110,6 +118,11 @@ model Credit {
   purchase   Purchase @relation(fields: [purchaseId], references: [id])
   bookingId  String?  @unique
   booking    Booking? @relation(fields: [bookingId], references: [id])
+
+  replacementForId  String?                  @unique
+  replacementFor    Credit?                  @relation("CreditReplacement", fields: [replacementForId], references: [id], onDelete: Restrict)
+  replacement       Credit?                  @relation("CreditReplacement")
+  replacementReason CreditReplacementReason?
 }
 
 model Subscription {
@@ -136,4 +149,6 @@ model Booking {
   classId String
   class   Class   @relation(fields: [classId], references: [id])
   credit  Credit? // present only if this booking was paid for with a Credit (not an unlimited subscription)
+
+  @@unique([userId, classId], where: raw("(status = ANY (ARRAY['BOOKED'::\"BookingStatus\", 'ATTENDED'::\"BookingStatus\", 'NO_SHOW'::\"BookingStatus\"]))"), map: "Booking_one_active_per_user_class_key")
 }

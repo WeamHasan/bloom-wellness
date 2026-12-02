@@ -1,8 +1,8 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client";
-import { ClassCategory } from "../generated/prisma/client";
+import { PrismaClient, ClassCategory } from "../generated/prisma/client";
+
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -131,7 +131,9 @@ async function main() {
     const startTime = nextWeekday(c.weekday, c.hour, c.minute);
     await prisma.class.upsert({
       where: { title_startTime: { title: c.title, startTime } },
-      update: {},
+      update: {
+        category: c.category,
+      },
       create: {
         title: c.title,
         category: c.category,
@@ -146,9 +148,9 @@ async function main() {
 
   console.log("Seed complete");
 
-  const c = await prisma.class.findFirst({ where: { title: "Morning Yoga" } });
+  /* const c = await prisma.class.findFirst({ where: { title: "Morning Yoga" } });
   console.log(c?.startTime.toISOString()); // the real UTC value
-  console.log(c?.startTime.toString()); // the same moment in your local time
+  console.log(c?.startTime.toString()); // the same moment in your local time */
 }
 
 main()
