@@ -110,6 +110,8 @@ The schema and migration history express the constraints they can safely express
 
 **Build order for the whole project:** Work in complete feature slices. For each feature, settle its rules and data needs, build the server-side operation and its authorization checks, then build the UI that calls it, and manually verify that feature before moving on. Do not build every backend feature first and postpone all frontend work. Examples: signup action → signup page/form → verify registration; login action/session → login page/form → verify login; booking transaction → schedule booking controls/account state → verify capacity and credits; Stripe fulfillment/webhook → checkout and status UI → verify test payments; admin class/package operations → admin screens → verify permissions; instructor roster/attendance operations → instructor screens → verify assignment restrictions. Stage headings describe scope, but a feature's UI can move earlier as soon as its server side is ready.
 
+**Commit habit for the whole project:** Make small, focused Git commits as progress is completed so the history shows each step clearly. After a coherent feature slice is manually verified, review `git status` and the staged diff, then commit only the related files with a descriptive message. Keep unrelated work in separate commits; push the branch regularly.
+
 Build each authentication feature from its server operation through its UI, then check the whole flow before moving on. Pull a page from Stage 4 forward as soon as its server operation is ready.
 
 **Step-by-step plan**

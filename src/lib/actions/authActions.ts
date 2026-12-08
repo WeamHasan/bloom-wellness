@@ -3,12 +3,12 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { Prisma } from "../../../generated/prisma/client";
 
-type SignUpState = {
+export type SignUpState = {
   error?: string;
   success?: string;
 } | null;
 
-export default async function signUp(
+export async function signupAction(
   _previousState: SignUpState,
   formdata: FormData,
 ): Promise<SignUpState> {
