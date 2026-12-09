@@ -97,7 +97,9 @@ export default function SignupForm() {
                         border border-slate-300 rounded-lg
                         py-2
                         bg-green-600 text-white
-                        font-bold active:scale-95"
+                        font-bold 
+                        hover:bg-green-700
+                        active:scale-95"
         >
           Create Account
         </button>

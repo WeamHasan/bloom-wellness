@@ -2,7 +2,7 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { Prisma } from "../../../generated/prisma/client";
-import { signIn } from "../auth";
+import { signIn, signOut } from "../auth";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 
@@ -115,4 +115,10 @@ export async function signinAction(
   }
 
   redirect("/schedule");
+}
+
+export async function logoutAction() {
+  await signOut({
+    redirectTo: "/login"
+  })
 }
