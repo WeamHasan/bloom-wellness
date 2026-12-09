@@ -2,10 +2,17 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { Prisma } from "../../../generated/prisma/client";
+import { signIn } from "../auth";
+import { AuthError } from "next-auth";
+import { redirect } from "next/navigation";
 
 export type SignUpState = {
   error?: string;
   success?: string;
+} | null;
+
+export type LoginState = {
+  error?: string;
 } | null;
 
 export async function signupAction(
@@ -81,4 +88,31 @@ export async function signupAction(
   }
 
   return { success: "Account created. You can now log in." };
+}
+
+export async function signinAction(
+  _previousState: LoginState,
+  formdata: FormData,
+): Promise<LoginState> {
+  const email = formdata.get("email");
+  const password = formdata.get("password");
+
+  if (typeof email !== "string" || typeof password !== "string") {
+    return { error: "Please enter a value in each field." };
+  }
+
+  try {
+    await signIn("credentials", {
+      email,
+      password,
+      redirect: false,
+    });
+  } catch (error) {
+    if (error instanceof AuthError && error.type === "CredentialsSignin") {
+      return { error: "Invalid email or password." };
+    }
+    throw error;
+  }
+
+  redirect("/schedule");
 }
