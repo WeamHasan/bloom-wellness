@@ -1,8 +1,18 @@
 import { logoutAction } from "@/lib/actions/authActions";
-import { requireUser } from "@/lib/auth-helpers";
+import { getMyBookings } from "@/lib/data/account";
+
+
+const bookingDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Africa/Cairo",
+});
 
 export default async function AccountPage() {
-  const user = await requireUser();
+  const {user, userBookings} = await getMyBookings();
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-4 px-6 py-12">
@@ -11,10 +21,30 @@ export default async function AccountPage() {
         You are signed in as {user.name ?? user.email ?? "a Bloom member"}.
       </p>
 
+      <section>
+        <h2>My bookings</h2>
+
+        {userBookings.length === 0 ? (
+          <p>You have no bookings yet.</p>
+        ) : (
+          <ul>
+            {userBookings.map((booking) => (
+              <li key={booking.id}>
+                <h3>{booking.class.title}</h3>
+                <p>
+                  Start: {bookingDateTimeFormatter.format(booking.class.startTime)}
+                </p>
+                <p className="capitalize">Status: {booking.status.replace(/_/g, " ").toLowerCase()}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <form action={logoutAction}>
         <button
-            type="submit"
-            className="
+          type="submit"
+          className="
             border border-slate-300 rounded-lg
             font-bold
             px-2 py-1
@@ -22,7 +52,7 @@ export default async function AccountPage() {
             hover:bg-red-700
             active:scale-95"
         >
-            Logout
+          Logout
         </button>
       </form>
     </main>
