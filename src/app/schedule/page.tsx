@@ -124,7 +124,10 @@ export default async function Schedule() {
                 <button
                   disabled={isFull || c.cancelledAt !== null}
                   className="
-                  w-full self-center rounded-lg bg-green-100 px-2 py-3 text-sm font-bold text-green-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                  w-full self-center rounded-lg bg-green-100 px-2 py-3 text-sm font-bold text-green-700 
+                  hover:bg-green-200
+                  active:scale-95
+                  disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                 >
                   {c.cancelledAt !== null 
                     ? "Class is Cancelled" 
