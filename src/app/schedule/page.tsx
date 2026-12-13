@@ -1,21 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { UserRound, Calendar, Clock } from "lucide-react";
 import { ClassCategory } from "../../../generated/prisma/enums";
-
-const STUDIO_TIMEZONE = "Africa/Cairo";
-
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: STUDIO_TIMEZONE,
-});
-
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: STUDIO_TIMEZONE,
-});
+import { formatStudioDate } from "@/lib/formatters/date-time";
+import { formatStudioTime } from "@/lib/formatters/date-time";
+import Link from "next/link";
 
 const CATEGORY_LABELS: Record<ClassCategory, string> = {
   YOGA: "Yoga",
@@ -64,10 +52,9 @@ export default async function Schedule() {
           const availableSpots = c.capacity - activeBookings;
           const isFull = availableSpots < 1;
 
-          const classDate = dateFormatter.format(c.startTime);
+          const classDate = formatStudioDate.format(c.startTime);
 
-          const classTime = timeFormatter.format(c.startTime);
-
+          const classTime = formatStudioTime.format(c.startTime);
 
           return (
             <li
@@ -83,11 +70,17 @@ export default async function Schedule() {
                     {CATEGORY_LABELS[c.category]}
                   </p>
                   {/* the spots left should be at the right corner, I try "flex self-end" but didn't work */}
-                  <p className={`text-sm ${isFull ? "text-red-700" : "text-green-700"}`}>
-                    {availableSpots} {availableSpots === 1 ? "spot" : "spots"} left
+                  <p
+                    className={`text-sm ${isFull ? "text-red-700" : "text-green-700"}`}
+                  >
+                    {availableSpots} {availableSpots === 1 ? "spot" : "spots"}{" "}
+                    left
                   </p>
                 </div>
-                <h2 className="font-bold">{c.title}</h2>
+
+                <Link href={`/classes/${c.id}`}>
+                  <h2 className="font-bold">{c.title}</h2>
+                </Link>
                 {/* here should be the date then the time of the course but I can't do it */}
 
                 <div className="flex items-center gap-2">
@@ -112,8 +105,10 @@ export default async function Schedule() {
                     {activeBookings}/{c.capacity} spots filled
                   </p>
                   {/* Available should be showed when (availableSpots > 0) as I think, otherwise show for example: filled or completed */}
-                  <p className={`${isFull ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"} rounded-full px-3 py-1 text-sm`}>
-                    {isFull ? "Full": "Available"}
+                  <p
+                    className={`${isFull ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"} rounded-full px-3 py-1 text-sm`}
+                  >
+                    {isFull ? "Full" : "Available"}
                   </p>
                 </div>
                 {/* <button 
@@ -129,10 +124,10 @@ export default async function Schedule() {
                   active:scale-95
                   disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                 >
-                  {c.cancelledAt !== null 
-                    ? "Class is Cancelled" 
-                    : isFull 
-                      ? "Class Full" 
+                  {c.cancelledAt !== null
+                    ? "Class is Cancelled"
+                    : isFull
+                      ? "Class Full"
                       : "Book Class"}
                 </button>
               </article>
