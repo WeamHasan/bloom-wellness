@@ -112,6 +112,8 @@ The schema and migration history express the constraints they can safely express
 
 **Commit habit for the whole project:** Make small, focused Git commits as progress is completed so the history shows each step clearly. After a coherent feature slice is manually verified, review `git status` and the staged diff, then commit only the related files with a descriptive message. Keep unrelated work in separate commits; push the branch regularly.
 
+**Branch and merge habit for the whole project:** Before starting each new stage, create a dedicated branch from the updated `main` branch after the previous stage has been merged. At the end of each stage, review and merge that stage's branch into `main` before creating a branch for the next stage. Do not begin the next stage on the previous stage's branch.
+
 Build each authentication feature from its server operation through its UI, then check the whole flow before moving on. Pull a page from Stage 4 forward as soon as its server operation is ready.
 
 **Step-by-step plan**
@@ -146,7 +148,7 @@ Trying a URL or server action without the right session or role is rejected on t
 
 ## Stage 4 — Complete the public website
 
-**Progress:** The schedule, signup, and login pages are built. The signup and login flows are manually verified. Session protection, logout, role-check pages, and the current client booking and instructor class queries are also implemented and checked. The class detail page and schedule links are built and manually checked. Continue with the package catalog; keep ownership checks in future mutations and class-specific queries.
+**Progress:** The schedule, signup, and login pages are built. The signup and login flows are manually verified. Session protection, logout, role-check pages, and the current client booking and instructor class queries are also implemented and checked. The class detail page and schedule links are built and manually checked. The active package query and `/packages` catalog are built and manually verified for active and inactive packages, both package types, EGP prices, and the empty state; public navigation links to the catalog. Continue with the landing page; keep ownership checks in future mutations and class-specific queries.
 
 Build the remaining public experience in complete feature slices. For each feature, build the server-side query and its missing/empty behavior first, then the page and interactions, then manually verify the flow before committing that slice. Public class and package browsing does not require authentication.
 
@@ -157,10 +159,7 @@ Build the remaining public experience in complete feature slices. For each featu
 
 2. **Class detail — Complete.** ✅ `getClassDetails(classId)` in `src/lib/data/classes.ts` selects the public class details, instructor name, cancellation state, and seat-occupying booking count. The dynamic `/classes/[classId]` page handles missing IDs, displays Cairo-local date/time and availability, and links back to the schedule. Schedule entries link to the matching detail route. The valid and missing-class routes and schedule/detail navigation were manually checked; full/cancelled display states remain to be checked when matching data is available.
 
-3. **Package catalog — next.**
-   - **Server query:** add a public query for active packages only. Select the package ID, name, type, price, and class count; order the results consistently.
-   - **UI:** build `/packages` with a clear presentation for class packs and the monthly unlimited pass, using the project's agreed currency format. Include a useful empty state and a link to the catalog from the public navigation.
-   - **Verify:** confirm active packages appear, inactive packages do not, both package types read clearly, and displayed prices use the agreed currency.
+3. **Package catalog — Complete.** ✅ `getActivePackages()` in `src/lib/data/packages.ts` selects only active packages, returns the fields needed by `/packages`, and sorts consistently by type and name. The catalog displays class packs and the monthly unlimited pass as responsive cards, formats prices in EGP, and has an empty state. The public navigation links to `/packages`. Manually verified that active packages appear, inactive packages are excluded, both package types display correctly, prices are formatted as expected, and the empty state appears when no active packages remain.
 
 4. **Landing page.**
    - **Design plan:** before writing the UI, use the `frontend-design` skill to propose a compact Bloom-specific palette, type roles, layout/wireframe, and design principles. Review the plan for generic template choices before implementation.
