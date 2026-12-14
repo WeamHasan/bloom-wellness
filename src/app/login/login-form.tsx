@@ -11,11 +11,13 @@ export default function LoginForm() {
   );
 
   return (
-    <div className="bg-white w-full max-w-md py-10 px-8 rounded-xl shadow-md">
-      <h1 className="text-3xl font-bold mb-10 text-center">Login</h1>
+    <div className="w-full max-w-md rounded-xl border border-slate-300 bg-white px-8 py-10">
+      <h1 className="mb-8 text-center text-3xl font-semibold text-emerald-950">
+        Login
+      </h1>
       <form action={formAction} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <label htmlFor="email" className="text-sm text-slate-700 font-bold">
+          <label htmlFor="email" className="text-sm font-semibold text-slate-700">
             Email
           </label>
           <input
@@ -24,19 +26,14 @@ export default function LoginForm() {
             id="email"
             placeholder="you@example.com"
             required
-            className="
-                border border-slate-300 rounded-lg
-                px-2 py-1
-                text-sm text-slate-700
-                focus:outline-none focus:ring-2
-                focus:ring-green-600 transition"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           />
         </div>
 
         <div className="flex flex-col gap-1">
           <label
             htmlFor="password"
-            className="text-sm text-slate-700 font-bold"
+            className="text-sm font-semibold text-slate-700"
           >
             Password
           </label>
@@ -46,33 +43,22 @@ export default function LoginForm() {
             id="password"
             placeholder="********"
             required
-            className="
-                border border-slate-300 rounded-lg
-                px-2 py-1
-                text-sm text-slate-700
-                focus:outline-none focus:ring-2
-                focus:ring-green-600 transition"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           />
         </div>
 
         {state?.error && (
           <div
             role="alert"
-            className="
-                text-red-600 text-sm bg-red-50
-                rounded-lg py-2 px-3"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
           >
             {state.error}
           </div>
         )}
 
         <button
-            className="border border-slate-300 rounded-lg
-                        py-2
-                        bg-green-600 text-white
-                        font-bold 
-                        hover:bg-green-700
-                        active:scale-95"
+            type="submit"
+            className="rounded-lg bg-slate-700 py-3 font-semibold text-white transition-colors hover:bg-emerald-200 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 active:scale-[0.98]"
         >
             Login
         </button>
