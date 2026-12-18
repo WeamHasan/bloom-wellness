@@ -10,13 +10,13 @@ export default function SignupForm() {
   );
 
   return (
-    <div className="bg-white w-full max-w-md rounded-xl px-8 py-10 shadow-md">
-      <h1 className="font-bold text-2xl text-slate-800 mb-6 text-center">
+    <div className="w-full max-w-md rounded-sm border border-slate-300 bg-white px-8 py-10">
+      <h1 className="mb-8 text-center font-serif text-3xl leading-9 font-semibold tracking-tight text-cyan-950">
         Create An Account
       </h1>
       <form action={formAction} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <label htmlFor="name" className="text-sm text-slate-600 font-bold">
+          <label htmlFor="name" className="font-sans text-sm leading-5 font-medium text-slate-700">
             Name
           </label>
           <input
@@ -25,15 +25,11 @@ export default function SignupForm() {
             name="name"
             placeholder="john doe"
             required
-            className="
-                        border border-slate-300 rounded-lg
-                        px-2 py-1
-                        text-sm text-slate-700
-                        focus:outline-none focus:ring-2 focus:ring-green-500 transition"
+            className="w-full rounded-sm border border-slate-500 bg-white px-4 py-3 font-sans text-base text-stone-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950"
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="email" className="text-sm text-slate-600 font-bold">
+          <label htmlFor="email" className="font-sans text-sm leading-5 font-medium text-slate-700">
             Email
           </label>
           <input
@@ -42,17 +38,13 @@ export default function SignupForm() {
             name="email"
             placeholder="you@example.com"
             required
-            className="
-                        border border-slate-300 rounded-lg
-                        px-2 py-1
-                        text-sm text-slate-700
-                        focus:outline-none focus:ring-2 focus:ring-green-500 transition"
+            className="w-full rounded-sm border border-slate-500 bg-white px-4 py-3 font-sans text-base text-stone-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950"
           />
         </div>
         <div className="flex flex-col gap-1">
           <label
             htmlFor="password"
-            className="text-sm text-slate-600 font-bold"
+            className="font-sans text-sm leading-5 font-medium text-slate-700"
           >
             Password
           </label>
@@ -62,20 +54,14 @@ export default function SignupForm() {
             id="password"
             placeholder="********"
             required
-            className="
-                        border border-slate-300 rounded-lg
-                        px-2 py-1
-                        text-sm text-slate-700
-                        focus:outline-none focus:ring-2 focus:ring-green-500 transition"
+            className="w-full rounded-sm border border-slate-500 bg-white px-4 py-3 font-sans text-base text-stone-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950"
           />
         </div>
 
         {state?.error && (
           <div
             role="alert"
-            className="
-                text-red-600 text-sm bg-red-50
-                rounded-lg py-2 px-3"
+            className="rounded-sm border border-red-200 bg-red-100 px-3 py-2 font-sans text-sm leading-5 text-red-950"
           >
             {state.error}
           </div>
@@ -84,22 +70,15 @@ export default function SignupForm() {
         {state?.success && (
           <div
             role="status"
-            className="
-              text-green-600 bg-green-50 text-sm
-                rounded-lg py-2 px-3"
+            className="rounded-sm border border-emerald-200 bg-emerald-100 px-3 py-2 font-sans text-sm leading-5 text-emerald-950"
           >
             {state.success}
           </div>
         )}
 
         <button
-          className="
-                        border border-slate-300 rounded-lg
-                        py-2
-                        bg-green-600 text-white
-                        font-bold 
-                        hover:bg-green-700
-                        active:scale-95"
+          type="submit"
+          className="rounded-sm bg-cyan-950 py-3 font-sans text-sm font-medium text-white transition-colors duration-150 hover:bg-cyan-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950"
         >
           Create Account
         </button>
