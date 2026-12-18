@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/prisma";
 import { UserRound, Calendar, Clock } from "lucide-react";
 import { ClassCategory } from "../../../generated/prisma/enums";
+import { getUpcomingClasses } from "@/lib/data/classes";
 import { formatStudioDate } from "@/lib/formatters/date-time";
 import { formatStudioTime } from "@/lib/formatters/date-time";
 import Link from "next/link";
@@ -12,80 +12,49 @@ const CATEGORY_LABELS: Record<ClassCategory, string> = {
 };
 
 export default async function Schedule() {
-  const upcomingClasses = await prisma.class.findMany({
-    where: {
-      startTime: { gte: new Date() },
-    },
-    orderBy: {
-      startTime: "asc",
-    },
-    select: {
-      id: true,
-      title: true,
-      startTime: true,
-      capacity: true,
-      category: true,
-      cancelledAt: true,
-      instructor: {
-        select: {
-          name: true,
-        },
-      },
-      _count: {
-        select: {
-          bookings: {
-            where: {
-              status: "BOOKED",
-            },
-          },
-        },
-      },
-    },
-  });
+  const upcomingClasses = await getUpcomingClasses();
 
   return (
-    <main className="min-h-screen w-full bg-emerald-50">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-6 py-16">
+    <main className="min-h-screen w-full bg-orange-50 text-stone-900">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 py-12">
         <section className="max-w-2xl space-y-4">
-          <h1 className="text-4xl font-semibold tracking-tight text-emerald-950">
+          <h1 className="font-serif text-4xl leading-10 font-semibold tracking-tight text-cyan-950 sm:text-5xl sm:leading-14">
             Class Schedule
           </h1>
-          <p className="text-base leading-7 text-slate-700">
+          <p className="font-sans text-base leading-6 text-slate-700">
             Browse upcoming classes and choose a session that fits your
             schedule.
           </p>
         </section>
 
         {upcomingClasses.length === 0 ? (
-          <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-emerald-950">
+          <p className="rounded-sm border border-slate-300 bg-white p-6 text-stone-900">
             No upcoming classes are scheduled right now.
           </p>
         ) : (
           <ul className="grid list-none gap-6 p-0 md:grid-cols-2">
-            {upcomingClasses.map((c) => {
-              const activeBookings = c._count.bookings;
-              const availableSpots = c.capacity - activeBookings;
+            {upcomingClasses.map((studioClass) => {
+              const activeBookings = studioClass._count.bookings;
+              const availableSpots = studioClass.capacity - activeBookings;
               const isFull = availableSpots < 1;
-              const isCancelled = c.cancelledAt !== null;
+              const isCancelled = studioClass.cancelledAt !== null;
 
-              const classDate = formatStudioDate.format(c.startTime);
+              const classDate = formatStudioDate.format(studioClass.startTime);
 
-              const classTime = formatStudioTime.format(c.startTime);
+              const classTime = formatStudioTime.format(studioClass.startTime);
 
               return (
                 <li
-                  key={c.id}
-                  className="rounded-xl border border-slate-300 bg-white p-6"
+                  key={studioClass.id}
+                  className="rounded-sm border border-slate-300 bg-white p-6"
                 >
                   <article className="flex flex-col gap-4">
                     <div className="flex items-center justify-between gap-3">
-                      {/* this paragraph should show yoga or fitness or pilates but how I do it ? */}
-                      <p className="rounded-full bg-emerald-100 px-3 py-1 text-sm text-emerald-900">
-                        {CATEGORY_LABELS[c.category]}
+                      <p className="border border-slate-300 bg-stone-100 px-3 py-1 text-sm font-bold text-orange-800">
+                        {CATEGORY_LABELS[studioClass.category]}
                       </p>
-                      {/* the spots left should be at the right corner, I try "flex self-end" but didn't work */}
                       <p
-                        className={`text-right text-sm ${isCancelled ? "text-slate-700" : isFull ? "text-rose-700" : "text-emerald-900 bg-emerald-100 px-1 py-1 rounded-2xl"}`}
+                        className={`rounded-full px-3 py-1 text-right text-sm font-medium ${isCancelled ? "bg-stone-100 text-slate-700" : isFull ? "bg-red-100 text-red-950" : "bg-emerald-100 text-emerald-950"}`}
                       >
                         {isCancelled
                           ? "Class cancelled"
@@ -94,37 +63,43 @@ export default async function Schedule() {
                     </div>
 
                     <Link
-                      href={`/classes/${c.id}`}
-                      className="rounded-sm text-emerald-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
+                      href={`/classes/${studioClass.id}`}
+                      className="rounded-sm text-cyan-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-950"
                     >
-                      <h2 className="text-xl font-semibold">{c.title}</h2>
+                      <h2 className="font-serif text-xl leading-7 font-semibold">
+                        {studioClass.title}
+                      </h2>
                     </Link>
-                    {/* here should be the date then the time of the course but I can't do it */}
 
                     <div className="flex items-center gap-2">
                       <Calendar size={18} className="text-slate-500" />
-                      <p className="text-slate-700">{classDate}</p>
+                      <p className="font-mono text-sm leading-5 tabular-nums text-slate-700">
+                        {classDate}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <Clock size={18} className="text-slate-500" />
-                      <p className="text-slate-700">{classTime}</p>
+                      <p className="font-mono text-sm leading-5 tabular-nums text-slate-700">
+                        {classTime}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <UserRound size={18} className="text-slate-500" />
-                      <p className="text-slate-700">{c.instructor.name}</p>
+                      <p className="font-sans text-sm leading-5 text-slate-700">
+                        {studioClass.instructor.name}
+                      </p>
                     </div>
 
-                    <hr className="my-2 border-t border-emerald-100" />
+                    <hr className="my-2 border-t border-slate-300" />
 
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm text-slate-600">
-                        {activeBookings}/{c.capacity} spots filled
+                      <p className="font-sans text-sm leading-5 text-slate-700">
+                        {activeBookings}/{studioClass.capacity} spots filled
                       </p>
-                      {/* Available should be showed when (availableSpots > 0) as I think, otherwise show for example: filled or completed */}
                       <p
-                        className={`${isCancelled ? "bg-slate-100 text-slate-700" : isFull ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"} rounded-full px-3 py-1 text-sm`}
+                        className={`rounded-full px-3 py-1 text-sm font-medium ${isCancelled ? "bg-stone-100 text-slate-700" : isFull ? "bg-red-100 text-red-950" : "bg-emerald-100 text-emerald-950"}`}
                       >
                         {isCancelled
                           ? "Cancelled"
@@ -133,16 +108,11 @@ export default async function Schedule() {
                             : "Available"}
                       </p>
                     </div>
-                    {/* <button
-                  className="bg-green-100 text-green-700 text-sm w-full self-center px-2 py-3 rounded-lg font-bold"
-                >
-                  Book Class
-                </button> */}
                     <button
-                      disabled={isFull || c.cancelledAt !== null}
-                      className="w-full rounded-lg bg-slate-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-200 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                      disabled={isFull || studioClass.cancelledAt !== null}
+                      className="w-full rounded-sm bg-cyan-950 px-6 py-3 font-sans text-sm font-medium text-white transition-colors duration-150 hover:bg-cyan-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950 disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-slate-500"
                     >
-                      {c.cancelledAt !== null
+                      {studioClass.cancelledAt !== null
                         ? "Class is Cancelled"
                         : isFull
                           ? "Class Full"

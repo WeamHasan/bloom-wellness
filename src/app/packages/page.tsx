@@ -4,13 +4,13 @@ export default async function PackagesPage() {
   const activePackages = await getActivePackages();
 
   return (
-    <main className="min-h-screen w-full bg-emerald-50">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-6 py-16">
+    <main className="min-h-screen w-full bg-orange-50 text-stone-900">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 py-12">
         <section className="max-w-2xl space-y-4">
-          <h1 className="text-4xl font-semibold tracking-tight text-emerald-950">
+          <h1 className="font-serif text-4xl leading-10 font-semibold tracking-tight text-cyan-950 sm:text-5xl sm:leading-14">
             Packages & Passes
           </h1>
-          <p className="text-base leading-7 text-slate-700">
+          <p className="font-sans text-base leading-6 text-slate-700">
             Active offerings available for purchase. Checkout is processed in
             Stripe test mode; Credits and Subscription access appear in your
             account immediately after confirmation.
@@ -19,7 +19,7 @@ export default async function PackagesPage() {
 
         <section>
           {activePackages.length < 1 ? (
-            <p className="rounded-xl border border-slate-300 bg-white p-6 text-emerald-950">
+            <p className="rounded-sm border border-slate-300 bg-white p-6 text-stone-900">
               No packages are currently available.
             </p>
           ) : (
@@ -29,19 +29,19 @@ export default async function PackagesPage() {
                   return (
                     <li
                       key={pack.id}
-                      className="flex flex-col gap-4 rounded-xl border border-slate-300 bg-white p-6"
+                      className="flex flex-col gap-4 rounded-sm border border-slate-300 bg-white p-6"
                     >
-                      <h2 className="text-xl font-semibold text-emerald-950">
+                      <h2 className="font-serif text-xl leading-7 font-semibold text-cyan-950">
                         {pack.name}
                       </h2>
-                      <p className="text-3xl font-semibold text-emerald-950">
+                      <p className="font-mono text-3xl leading-9 font-semibold tabular-nums text-cyan-950">
                         {formatCurrencyEGP.format(pack.price.toNumber())}
                       </p>
-                      <p className="leading-7 text-slate-700">
+                      <p className="font-sans text-base leading-6 text-slate-700">
                         {pack.classCount} individual class credits valid for six
                         months from purchase date.
                       </p>
-                      <p className="leading-7 text-slate-700">
+                      <p className="font-sans text-base leading-6 text-slate-700">
                         Soonest-expiring credit is always used first.
                       </p>
                     </li>
@@ -50,18 +50,18 @@ export default async function PackagesPage() {
                   return (
                     <li
                       key={pack.id}
-                      className="flex flex-col gap-4 rounded-xl border border-slate-300 bg-white p-6"
+                      className="flex flex-col gap-4 rounded-sm border border-slate-300 bg-white p-6"
                     >
-                      <h2 className="text-xl font-semibold text-emerald-950">
+                      <h2 className="font-serif text-xl leading-7 font-semibold text-cyan-950">
                         {pack.name}
                       </h2>
-                      <p className="text-3xl font-semibold text-emerald-950">
+                      <p className="font-mono text-3xl leading-9 font-semibold tabular-nums text-cyan-950">
                         {formatCurrencyEGP.format(pack.price.toNumber())}{" "}
-                        <span className="text-base font-normal text-slate-700">
+                        <span className="font-sans text-base font-normal text-slate-700">
                           / month
                         </span>
                       </p>
-                      <p className="leading-7 text-slate-700">
+                      <p className="font-sans text-base leading-6 text-slate-700">
                         Recurring monthly subscription
                       </p>
                     </li>
