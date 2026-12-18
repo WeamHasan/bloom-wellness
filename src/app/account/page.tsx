@@ -7,24 +7,24 @@ export default async function AccountPage() {
   const { user, userBookings } = await getMyBookings();
 
   return (
-    <main className="min-h-screen w-full bg-emerald-50">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-16">
+    <main className="min-h-screen w-full bg-orange-50 text-stone-900">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 py-12">
         <section className="max-w-2xl space-y-4">
-          <h1 className="text-4xl font-semibold tracking-tight text-emerald-950">
+          <h1 className="font-serif text-4xl leading-10 font-semibold tracking-tight text-cyan-950 sm:text-5xl sm:leading-14">
             Your account
           </h1>
-          <p className="text-base leading-7 text-slate-700">
+          <p className="font-sans text-base leading-6 text-slate-700">
             You are signed in as {user.name ?? user.email ?? "a Bloom member"}.
           </p>
         </section>
 
         <section className="space-y-5">
-          <h2 className="text-2xl font-semibold text-emerald-950">
+          <h2 className="font-serif text-2xl leading-8 font-semibold text-cyan-950">
             My bookings
           </h2>
 
           {userBookings.length === 0 ? (
-            <p className="rounded-xl border border-slate-300 bg-white p-6 text-emerald-950">
+            <p className="rounded-sm border border-slate-300 bg-white p-6 text-stone-900">
               You have no bookings yet.
             </p>
           ) : (
@@ -40,14 +40,18 @@ export default async function AccountPage() {
                 return (
                   <li
                     key={booking.id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-300 bg-white p-6"
+                    className="flex flex-col gap-3 rounded-sm border border-slate-300 bg-white p-6"
                   >
-                    <h3 className="text-xl font-semibold text-emerald-950">
+                    <h3 className="font-serif text-xl leading-7 font-semibold text-cyan-950">
                       {booking.class.title}
                     </h3>
-                    <p className="text-slate-700">Date: {classDate}</p>
-                    <p className="text-slate-700">Time: {classTime}</p>
-                    <p className="text-slate-700">
+                    <p className="font-mono text-sm leading-5 tabular-nums text-slate-700">
+                      Date: {classDate}
+                    </p>
+                    <p className="font-mono text-sm leading-5 tabular-nums text-slate-700">
+                      Time: {classTime}
+                    </p>
+                    <p className="font-sans text-sm leading-5 text-slate-700">
                       Status: {booking.status.replace(/_/g, " ").toLowerCase()}
                     </p>
                   </li>
@@ -60,7 +64,7 @@ export default async function AccountPage() {
         <form action={logoutAction}>
           <button
             type="submit"
-            className="rounded-lg bg-slate-700 px-4 py-3 font-semibold text-white transition-colors hover:bg-emerald-200 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 active:scale-[0.98]"
+            className="rounded-sm bg-cyan-950 px-6 py-3 font-sans text-sm font-medium text-white transition-colors duration-150 hover:bg-cyan-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-950"
           >
             Logout
           </button>
